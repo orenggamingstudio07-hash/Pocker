@@ -72,6 +72,10 @@ public class Deck {
 
     public List<Card> snapshotCards() { return List.copyOf(cards); }
 
+    public void addCards(List<Card> extraCards) {
+        cards.addAll(Objects.requireNonNull(extraCards, "extraCards is required"));
+    }
+
     public void reset() {
         cards.clear();
         for (Suit suit : Suit.values()) {

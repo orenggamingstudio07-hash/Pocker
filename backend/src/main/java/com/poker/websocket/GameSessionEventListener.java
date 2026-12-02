@@ -1,6 +1,9 @@
 package com.poker.websocket;
 
+import com.poker.exception.ApiException;
 import com.poker.service.TableService;
+import com.poker.tournament.service.TournamentGameplayService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -22,6 +25,7 @@ public class GameSessionEventListener {
     private final TableService tableService;
     private final GameBroadcaster broadcaster;
     private final ApplicationEventPublisher events;
+    private final TournamentGameplayService tournamentGameplayService;
 
     public GameSessionEventListener(
             GameSessionRegistry sessionRegistry,
@@ -29,10 +33,22 @@ public class GameSessionEventListener {
             GameBroadcaster broadcaster,
             ApplicationEventPublisher events
     ) {
+        this(sessionRegistry, tableService, broadcaster, events, null);
+    }
+
+    @Autowired
+    public GameSessionEventListener(
+            GameSessionRegistry sessionRegistry,
+            TableService tableService,
+            GameBroadcaster broadcaster,
+            ApplicationEventPublisher events,
+            TournamentGameplayService tournamentGameplayService
+    ) {
         this.sessionRegistry = sessionRegistry;
         this.tableService = tableService;
         this.broadcaster = broadcaster;
         this.events = events;
+        this.tournamentGameplayService = tournamentGameplayService;
     }
 
     @EventListener
@@ -44,15 +60,25 @@ public class GameSessionEventListener {
             return;
         }
         UUID userId = UUID.fromString(principal.getName());
-        sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
-        if (tableService.isTournamentTable(tableId)) {
-            broadcaster.sendTournamentToUser(tableId, userId, WsEventType.GAME_STATE);
-            return;
-        }
-        boolean reconnected = tableService.markConnected(tableId, userId, true);
-        broadcaster.sendToUser(tableId, userId, WsEventType.GAME_STATE);
-        if (reconnected) {
-            events.publishEvent(new TableUpdatedEvent(tableId, WsEventType.PLAYER_RECONNECTED));
+        try {
+            if (tableService.isTournamentTable(tableId)) {
+                if (tournamentGameplayService != null && !tournamentGameplayService.canSubscribe(tableId, userId)) {
+                    broadcaster.sendError(tableId, userId, "VARIANT_NOT_SUPPORTED", "Tournament table is not available on this instance.");
+                    return;
+                }
+                sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+                broadcaster.sendTournamentToUser(tableId, userId, WsEventType.GAME_STATE);
+                return;
+            }
+            tableService.assertCashTableSupported(tableId);
+            sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+            boolean reconnected = tableService.markConnected(tableId, userId, true);
+            broadcaster.sendToUser(tableId, userId, WsEventType.GAME_STATE);
+            if (reconnected) {
+                events.publishEvent(new TableUpdatedEvent(tableId, WsEventType.PLAYER_RECONNECTED));
+            }
+        } catch (ApiException ex) {
+            broadcaster.sendError(tableId, userId, ex.getCode(), ex.getMessage());
         }
     }
 

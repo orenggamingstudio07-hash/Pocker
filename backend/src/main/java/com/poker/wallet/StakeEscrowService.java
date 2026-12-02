@@ -1,7 +1,9 @@
 package com.poker.wallet;
 
+import com.poker.config.InstanceProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -21,7 +23,6 @@ public class StakeEscrowService {
 
     private static final Logger log = LoggerFactory.getLogger(StakeEscrowService.class);
     private static final Duration RETENTION = Duration.ofDays(30);
-    private static final String NODE = "poker-local";
 
     public enum Status {
         OPEN,
@@ -32,14 +33,21 @@ public class StakeEscrowService {
 
     private final StakeEscrowRepository repository;
     private final WalletService wallet;
+    private final InstanceProperties instanceProperties;
 
     public StakeEscrowService(StakeEscrowRepository repository, WalletService wallet) {
+        this(repository, wallet, new InstanceProperties());
+    }
+
+    @Autowired
+    public StakeEscrowService(StakeEscrowRepository repository, WalletService wallet, InstanceProperties instanceProperties) {
         this.repository = repository;
         this.wallet = wallet;
+        this.instanceProperties = instanceProperties != null ? instanceProperties : new InstanceProperties();
     }
 
     public void open(String escrowId, String playerId, long amount, String tableId, String gameId) {
-        StakeEscrow doc = new StakeEscrow(escrowId, playerId, amount, Status.OPEN.name(), NODE, tableId, gameId);
+        StakeEscrow doc = new StakeEscrow(escrowId, playerId, amount, Status.OPEN.name(), instanceProperties.getInstanceId(), tableId, gameId);
         try {
             repository.insert(doc);
         } catch (DuplicateKeyException ignored) {
@@ -135,7 +143,7 @@ public class StakeEscrowService {
         Instant now = Instant.now();
         repository.findById(escrowId).ifPresent(doc -> {
             if (Status.OPEN.name().equals(doc.getStatus())) {
-                doc.setHolderNode(NODE);
+                doc.setHolderNode(instanceProperties.getInstanceId());
                 doc.setTableId(tableId);
                 doc.setGameId(gameId);
                 doc.setUpdatedAt(now);

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Game, GameResult, GameEvent, WalletTransaction } from '../models/GameModels';
+import { Game, GameResult, GameEvent, PlayerHandHistory, WalletTransaction } from '../models/GameModels';
+import { isBotIdentity, loadBotUserIds } from '../utils/pokerAnalytics';
 
 interface NormalizedCard {
   suit: 'HEARTS' | 'DIAMONDS' | 'SPADES' | 'CLUBS' | 'JOKER';
@@ -224,6 +225,120 @@ export async function getGameDetails(req: Request, res: Response): Promise<void>
     }
 
     const cleanId = String(gameId).trim();
+
+    // Check canonical Poker hand history first (format "<tableId>:<handNumber>" or doc "_id")
+    const colonParts = cleanId.split(':');
+    const historyFilter: any =
+      colonParts.length === 2 && /^\d+$/.test(colonParts[1])
+        ? { $or: [{ _id: cleanId }, { tableId: colonParts[0], handNumber: Number(colonParts[1]) }] }
+        : { _id: cleanId };
+
+    const handDoc: any = await PlayerHandHistory.findOne(historyFilter).lean();
+    if (handDoc) {
+      const canonicalGameId = `${handDoc.tableId}:${handDoc.handNumber}`;
+      const [handTxs, botIds] = await Promise.all([
+        WalletTransaction.find({ $or: [{ gameId: canonicalGameId }, { gameId: handDoc.tableId }] })
+          .sort({ createdAt: 1 })
+          .lean(),
+        loadBotUserIds(),
+      ]);
+
+      let treasuryRake = 0;
+      let treasuryBotWin = 0;
+      let treasuryBotLoss = 0;
+      for (const t of handTxs as any[]) {
+        if (t.gameId !== canonicalGameId) continue;
+        const amt = Math.abs(parseFloat(String(t.amount || 0)) || 0);
+        if (t.transactionType === 'PLATFORM_RAKE') treasuryRake += amt;
+        else if (t.transactionType === 'BOT_HOUSE_WIN') treasuryBotWin += amt;
+        else if (t.transactionType === 'BOT_HOUSE_LOSS') treasuryBotLoss += amt;
+      }
+
+      const rawParts: any[] = Array.isArray(handDoc.participants) ? handDoc.participants : [];
+      const hasBot = rawParts.some(
+        (p) =>
+          isBotIdentity(p.playerId, p.username) ||
+          botIds.has(String(p.playerId || '').toLowerCase())
+      );
+      const matchType = hasBot ? 'REAL_VS_BOT' : 'REAL_VS_REAL';
+      const playerCount = rawParts.length >= 5 ? 6 : rawParts.length <= 2 ? 2 : rawParts.length;
+      const effectiveRake = treasuryRake > 0 ? treasuryRake : Number(handDoc.rakeAmount || 0);
+      const platformProfit =
+        treasuryRake > 0 || treasuryBotWin > 0 || treasuryBotLoss > 0
+          ? treasuryRake + treasuryBotWin - treasuryBotLoss
+          : effectiveRake;
+
+      const winnerPart = rawParts.find((p) => p.outcome === 'WON' || p.outcome === 'SPLIT');
+      const boardCards = (Array.isArray(handDoc.communityCards) ? handDoc.communityCards : []).map((c: any) =>
+        normalizeCardObj(c)
+      );
+
+      const enrichedPlayers = rawParts.map((p, idx) => {
+        const pid = String(p.playerId || '');
+        const isBot = isBotIdentity(pid, p.username) || botIds.has(pid.toLowerCase());
+        const won = p.outcome === 'WON' || p.outcome === 'SPLIT';
+        const holeCards = (Array.isArray(p.holeCards) ? p.holeCards : []).map((c: any) => normalizeCardObj(c));
+        return {
+          playerId: pid,
+          displayName: p.username || pid,
+          isBot,
+          seatIndex: idx,
+          status: p.outcome || (won ? 'WON' : 'LOST'),
+          won,
+          finalScore: Number(p.wonAmount || 0),
+          netDelta: Number(p.netChips || 0),
+          refund: 0,
+          handDescription: p.handDescription || '',
+          holeCards,
+          meldGroups: holeCards.length > 0 ? [{ name: 'Hole Cards', type: 'HOLE', cards: holeCards }] : [],
+          finishCard: null,
+        };
+      });
+
+      res.json({
+        success: true,
+        summary: {
+          gameId: canonicalGameId,
+          tableId: handDoc.tableId,
+          tableName: handDoc.tableName,
+          handNumber: handDoc.handNumber,
+          rulesetId: handDoc.variant || 'TEXAS_HOLDEM',
+          status: 'COMPLETED',
+          startedAt: handDoc.finishedAt,
+          finishedAt: handDoc.finishedAt,
+          durationSeconds: 0,
+          totalTurns: 0,
+          totalDeals: 1,
+          winnerPlayerId: winnerPart?.playerId || (handDoc.winnerNames?.[0] || 'N/A'),
+          winnerNames: handDoc.winnerNames || [],
+          winningHand: handDoc.handDescription || '',
+          pot: Number(handDoc.potAmount || 0),
+          smallBlind: Number(handDoc.smallBlind || 10),
+          bigBlind: Number(handDoc.bigBlind || 20),
+          communityCards: boardCards,
+          matchType,
+          playerCount,
+          platformProfit: Math.round(platformProfit * 100) / 100,
+          platformRake: Math.round(effectiveRake * 100) / 100,
+          cutJoker: null,
+          finishCard: null,
+        },
+        deals: [],
+        players: enrichedPlayers,
+        transactions: (handTxs as any[]).map((t) => ({
+          id: t._id,
+          idempotencyKey: t.idempotencyKey,
+          transactionType: t.transactionType,
+          playerId: t.playerId,
+          amount: parseFloat(String(t.amount || 0)),
+          status: t.status,
+          description: t.description,
+          createdAt: t.createdAt,
+        })),
+        eventsCount: 0,
+      });
+      return;
+    }
 
     let [game, results, txs, events] = await Promise.all([
       Game.findOne({ $or: [{ gameId: cleanId }, { tableId: cleanId }, { _id: cleanId }] }).lean(),

@@ -47,6 +47,8 @@ public class AdminController {
 
         Map<String, Object> diag = new LinkedHashMap<>();
         diag.put("serverInstanceId", tournaments.nodeId());
+        diag.put("instanceId", tableService.instanceId());
+        diag.put("gameVariant", tableService.gameVariant());
         diag.put("uptimeSeconds", (Instant.now().toEpochMilli() - startTime.toEpochMilli()) / 1000);
         diag.put("jvmUptimeMillis", ManagementFactory.getRuntimeMXBean().getUptime());
         diag.put("activeTables", tableService.activeEngineCount());

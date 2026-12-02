@@ -1,5 +1,6 @@
 package com.poker.matchmaking;
 
+import com.poker.config.InstanceProperties;
 import com.poker.dto.CreateTableRequest;
 import com.poker.dto.JoinTableRequest;
 import com.poker.dto.MatchmakingRequest;
@@ -13,6 +14,7 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +38,7 @@ public class MatchmakingService {
 
     private final TableService tableService;
     private final StakeEscrowService stakeEscrowService;
+    private final InstanceProperties instanceProperties;
     private final long botFallbackMs;
     private final long expiryMs;
     private final Map<UUID, Ticket> tickets = new ConcurrentHashMap<>();
@@ -48,8 +51,20 @@ public class MatchmakingService {
             @Value("${poker.matchmaking.bot-fallback-ms:1500}") long botFallbackMs,
             @Value("${poker.matchmaking.expiry-ms:30000}") long expiryMs
     ) {
+        this(tableService, stakeEscrowService, new InstanceProperties(), botFallbackMs, expiryMs);
+    }
+
+    @Autowired
+    public MatchmakingService(
+            TableService tableService,
+            StakeEscrowService stakeEscrowService,
+            InstanceProperties instanceProperties,
+            @Value("${poker.matchmaking.bot-fallback-ms:1500}") long botFallbackMs,
+            @Value("${poker.matchmaking.expiry-ms:30000}") long expiryMs
+    ) {
         this.tableService = tableService;
         this.stakeEscrowService = stakeEscrowService;
+        this.instanceProperties = instanceProperties != null ? instanceProperties : new InstanceProperties();
         this.botFallbackMs = botFallbackMs;
         this.expiryMs = expiryMs;
     }
@@ -61,6 +76,7 @@ public class MatchmakingService {
 
     public MatchmakingTicketResponse enqueue(UUID userId, MatchmakingRequest request) {
         Config conf = config(request);
+        instanceProperties.assertSupportsVariant(conf.variant());
         var seated = tableService.seatedTableId(userId);
         if (seated.isPresent()) {
             boolean shouldResume = true;

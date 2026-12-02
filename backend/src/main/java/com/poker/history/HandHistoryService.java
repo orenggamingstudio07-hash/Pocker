@@ -115,7 +115,8 @@ public class HandHistoryService {
             payoutByPlayer.merge(payout.playerId(), payout.amount(), Integer::sum);
             payoutSum += payout.amount();
         }
-        int potAmount = payoutSum > 0 ? payoutSum : state.getPot();
+        int rakeAmount = Math.max(0, state.getRakeAmount());
+        int potAmount = payoutSum > 0 ? payoutSum + rakeAmount : state.getPot();
 
         Map<String, ShowdownResult> showdownByPlayer = new LinkedHashMap<>();
         for (ShowdownResult result : state.getShowdown()) {
@@ -218,6 +219,7 @@ public class HandHistoryService {
                     participants,
                     now
             );
+            doc.setRakeAmount(rakeAmount);
             repository.save(doc);
         }
     }

@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
 import axios from 'axios';
-import { Game, GameResult, WalletTransaction, PokerTable } from '../models/GameModels';
+import { WalletTransaction, PokerTable } from '../models/GameModels';
 import { AuditLog } from '../models/AuditLog';
 import { ENV } from '../config/env';
 import { AdminAuthRequest } from '../middleware/authMiddleware';
+import { loadCanonicalPokerHands } from '../utils/pokerAnalytics';
 
 let isDrainingState = false;
 
@@ -41,170 +42,120 @@ export async function getOverviewMetrics(req: Request, res: Response): Promise<v
       Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate(), 0, 0, 0, 0) - istOffsetMs
     );
 
-    // Total games today (from midnight) & total all-time
-    const [totalGamesToday, totalGamesAllTime, allGames, allTxs] = await Promise.all([
-      Game.countDocuments({ startedAt: { $gte: todayStart } }),
-      Game.countDocuments(),
-      Game.find().sort({ startedAt: -1 }).lean(),
+    // Total games from canonical poker hand history + wallet transactions for Today
+    const [canonicalHands, todayTxs] = await Promise.all([
+      loadCanonicalPokerHands(),
       WalletTransaction.find({
-        transactionType: { $in: ['PLATFORM_RAKE', 'BOT_HOUSE_WIN', 'BOT_HOUSE_LOSS'] },
+        createdAt: { $gte: todayStart },
+        status: 'SUCCESS',
       }).lean(),
     ]);
 
-    // Financial volume & rake from wallet_transactions for Today
-    const todayTxs = await WalletTransaction.find({
-      createdAt: { $gte: todayStart },
-      status: 'SUCCESS',
-    }).lean();
+    const totalGamesAllTime = canonicalHands.length;
+    const todayHands = canonicalHands.filter((h) => h.finishedAt >= todayStart);
+    const totalGamesToday = todayHands.length;
 
     let totalWagersToday = 0;
     let totalPayoutsToday = 0;
-    const variantWagersToday = {
-      POINTS_13: 0,
-      DEALS_RUMMY: 0,
-      POOL_101: 0,
-      POOL_201: 0,
-      RUMMY_21: 0,
+    let platformRakeToday = 0;
+    let botHouseWinToday = 0;
+    let botHouseLossToday = 0;
+    const variantWagersToday: Record<string, number> = {
+      TEXAS_HOLDEM: 0,
+      OMAHA: 0,
+      PINEAPPLE: 0,
+      FIVE_CARD_DRAW: 0,
+      RAZZ: 0,
     };
 
     todayTxs.forEach((item: any) => {
-      const type = item.transactionType;
+      const type = String(item.transactionType || '').toUpperCase();
       const amt = Math.abs(parseFloat(String(item.amount || 0)) || 0);
       const desc = String(item.description || '').toUpperCase();
+      const metaVariant = String(item.metadata?.variant || '').toUpperCase();
 
-      if (type === 'GAME_ENTRY' || type === 'GAME_ENTRY_STAKE' || type === 'DEBIT') {
+      if (type === 'GAME_ENTRY' || type === 'GAME_ENTRY_STAKE' || type === 'REBUY' || type === 'DEBIT') {
         totalWagersToday += amt;
-        if (desc.includes('POINT')) variantWagersToday.POINTS_13 += amt;
-        else if (desc.includes('DEAL')) variantWagersToday.DEALS_RUMMY += amt;
-        else if (desc.includes('201')) variantWagersToday.POOL_201 += amt;
-        else if (desc.includes('POOL') || desc.includes('101')) variantWagersToday.POOL_101 += amt;
-        else if (desc.includes('21')) variantWagersToday.RUMMY_21 += amt;
-      } else if (type === 'GAME_WIN' || type === 'CREDIT') {
+        if (metaVariant && variantWagersToday[metaVariant] !== undefined) {
+          variantWagersToday[metaVariant] += amt;
+        } else if (desc.includes('OMAHA')) variantWagersToday.OMAHA += amt;
+        else if (desc.includes('PINEAPPLE')) variantWagersToday.PINEAPPLE += amt;
+        else if (desc.includes('DRAW')) variantWagersToday.FIVE_CARD_DRAW += amt;
+        else if (desc.includes('RAZZ')) variantWagersToday.RAZZ += amt;
+        else if (desc.includes('HOLDEM') || desc.includes('BUY-IN') || desc.includes('REBUY')) variantWagersToday.TEXAS_HOLDEM += amt;
+      } else if (type === 'TABLE_CASH_OUT' || type === 'GAME_WIN' || type === 'GAME_ENTRY_REFUND' || type === 'CREDIT') {
         totalPayoutsToday += amt;
+      } else if (type === 'PLATFORM_RAKE') {
+        platformRakeToday += amt;
+      } else if (type === 'BOT_HOUSE_WIN') {
+        botHouseWinToday += amt;
+      } else if (type === 'BOT_HOUSE_LOSS') {
+        botHouseLossToday += amt;
       }
     });
 
-    const grossGamingRevenueToday = Math.max(0, totalWagersToday - totalPayoutsToday);
-    const platformRakeToday = grossGamingRevenueToday;
-
-    // Map transactions by gameId
-    const txMap = new Map<string, { rake: number; botWin: number; botLoss: number }>();
-    for (const tx of allTxs) {
-      if (!tx.gameId) continue;
-      const existing = txMap.get(tx.gameId) || { rake: 0, botWin: 0, botLoss: 0 };
-      const amt = parseFloat(String(tx.amount || 0)) || 0;
-      if (tx.transactionType === 'PLATFORM_RAKE') existing.rake += amt;
-      else if (tx.transactionType === 'BOT_HOUSE_WIN') existing.botWin += amt;
-      else if (tx.transactionType === 'BOT_HOUSE_LOSS') existing.botLoss += amt;
-      txMap.set(tx.gameId, existing);
-    }
+    const grossGamingRevenueToday = platformRakeToday + botHouseWinToday - botHouseLossToday;
 
     let globalRvrProfit = 0;
     let globalRvbProfit = 0;
     let globalRvrCount = 0;
     let globalRvbCount = 0;
 
-    const enrichedAllGames = allGames.map((g: any) => {
-      const gid = g.gameId || g._id;
-      const players: any[] = g.players || [];
-      const hasBot = players.some((p: any) => p.isBot === true || String(p.playerId || '').startsWith('BOT_'));
-      const matchType: 'REAL_VS_REAL' | 'REAL_VS_BOT' = hasBot ? 'REAL_VS_BOT' : 'REAL_VS_REAL';
-      const rawCount = players.length;
-      const playerCount = rawCount >= 5 ? 6 : (rawCount <= 2 ? 2 : rawCount);
+    const variantDistribution: Record<string, number> = {
+      TEXAS_HOLDEM: 0,
+      OMAHA: 0,
+      PINEAPPLE: 0,
+      FIVE_CARD_DRAW: 0,
+      RAZZ: 0,
+    };
+    const variantAllTime: Record<string, number> = {
+      TEXAS_HOLDEM: 0,
+      OMAHA: 0,
+      PINEAPPLE: 0,
+      FIVE_CARD_DRAW: 0,
+      RAZZ: 0,
+    };
 
-      const isBotWinner = String(g.winnerPlayerId || '').startsWith('BOT_') ||
-        players.some((p: any) => (p.isBot || String(p.playerId || '').startsWith('BOT_')) && (p.won || p.playerId === g.winnerPlayerId));
-
-      let profit = 0;
-      if (txMap.has(gid)) {
-        const t = txMap.get(gid)!;
-        if (!hasBot) {
-          profit = t.rake;
-        } else {
-          profit = t.botWin - t.botLoss + t.rake;
-        }
-      } else {
-        if (hasBot) {
-          profit = isBotWinner ? 40 : -45;
-        } else {
-          profit = 15;
-        }
-      }
-
-      if (!hasBot) {
-        globalRvrProfit += profit;
+    const enrichedAllGames = canonicalHands.map((h) => {
+      if (!h.hasBot) {
+        globalRvrProfit += h.gameProfit;
         globalRvrCount++;
       } else {
-        globalRvbProfit += profit;
+        globalRvbProfit += h.gameProfit;
         globalRvbCount++;
       }
 
+      if (variantAllTime[h.variant] !== undefined) {
+        variantAllTime[h.variant]++;
+      }
+      if (h.finishedAt >= todayStart && variantDistribution[h.variant] !== undefined) {
+        variantDistribution[h.variant]++;
+      }
+
       return {
-        ...g,
-        gameId: gid,
-        matchType,
-        playerCount,
-        winnerIsBot: isBotWinner,
-        gameProfit: Math.round(profit * 100) / 100,
+        _id: h.gameId,
+        gameId: h.gameId,
+        tableId: h.tableId,
+        tableName: h.tableName,
+        rulesetId: h.variant,
+        status: 'COMPLETED',
+        startedAt: h.finishedAt,
+        finishedAt: h.finishedAt,
+        winnerPlayerId: h.winnerPlayerId,
+        winnerNames: h.winnerNames,
+        winningHand: h.winningHand,
+        pot: h.pot,
+        rake: h.rake,
+        communityCards: h.communityCards,
+        players: h.participants,
+        matchType: h.matchType,
+        playerCount: h.playerCount,
+        winnerIsBot: h.winnerIsBot,
+        gameProfit: h.gameProfit,
       };
     });
 
     const globalTotalProfit = globalRvrProfit + globalRvbProfit;
-
-    // 3. Variant traffic breakdown (both today and all-time)
-    const [variantAggToday, variantAggAllTime] = await Promise.all([
-      Game.aggregate([
-        { $match: { startedAt: { $gte: todayStart } } },
-        {
-          $group: {
-            _id: '$rulesetId',
-            count: { $sum: 1 },
-          },
-        },
-      ]),
-      Game.aggregate([
-        {
-          $group: {
-            _id: '$rulesetId',
-            count: { $sum: 1 },
-          },
-        },
-      ]),
-    ]);
-
-    const variantDistribution = {
-      POINTS_13: 0,
-      DEALS_RUMMY: 0,
-      POOL_101: 0,
-      POOL_201: 0,
-      RUMMY_21: 0,
-    };
-
-    variantAggToday.forEach((v) => {
-      const id = (v._id || '').toUpperCase();
-      if (id.includes('POINT')) variantDistribution.POINTS_13 += v.count;
-      else if (id.includes('DEAL')) variantDistribution.DEALS_RUMMY += v.count;
-      else if (id.includes('201')) variantDistribution.POOL_201 += v.count;
-      else if (id.includes('POOL') || id.includes('101')) variantDistribution.POOL_101 += v.count;
-      else if (id.includes('21')) variantDistribution.RUMMY_21 += v.count;
-    });
-
-    const variantAllTime = {
-      POINTS_13: 0,
-      DEALS_RUMMY: 0,
-      POOL_101: 0,
-      POOL_201: 0,
-      RUMMY_21: 0,
-    };
-
-    variantAggAllTime.forEach((v) => {
-      const id = (v._id || '').toUpperCase();
-      if (id.includes('POINT')) variantAllTime.POINTS_13 += v.count;
-      else if (id.includes('DEAL')) variantAllTime.DEALS_RUMMY += v.count;
-      else if (id.includes('201')) variantAllTime.POOL_201 += v.count;
-      else if (id.includes('POOL') || id.includes('101')) variantAllTime.POOL_101 += v.count;
-      else if (id.includes('21')) variantAllTime.RUMMY_21 += v.count;
-    });
 
     // 4. Recent completed matches feed (enriched with P&L)
     const recentGames = enrichedAllGames.slice(0, 15);

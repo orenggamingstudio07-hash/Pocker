@@ -12,7 +12,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
     secrets: [mongo_root_password, mongo_keyfile]
     volumes:
-      - staging_mongo_data:/data/db
+      - single_backend_mongo_data:/data/db
       - ./deploy/mongo-ready.sh:/usr/local/bin/poker-mongo-ready:ro
     healthcheck:
       test: ["CMD", "sh", "/usr/local/bin/poker-mongo-ready"]
@@ -40,6 +40,11 @@ services:
 
   backend:
     build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_API_PORT:-8080}:8080"
+    depends_on:
+      mongo-bootstrap:
+        condition: service_completed_successfully
     environment:
       SPRING_PROFILES_ACTIVE: prod
       MONGODB_URI: ${MONGODB_URI:?Set the authenticated MongoDB URI}
@@ -47,15 +52,17 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
       ADMIN_API_KEY: ${ADMIN_API_KEY:?Set ADMIN_API_KEY}
       TOURNAMENT_CLOCK_ADMIN_KEY: ${TOURNAMENT_CLOCK_ADMIN_KEY:?Set TOURNAMENT_CLOCK_ADMIN_KEY}
-      APP_TOURNAMENT_GAMEPLAY_ENABLED: "true"
       POKER_ALLOWED_ORIGINS: ${PLAYER_ORIGIN:?Set PLAYER_ORIGIN}
-      POKER_RUNTIME_NODE: ${POKER_RUNTIME_NODE:-staging-game-1}
       OPERATIONS_API_URL: ${OPERATIONS_API_URL:-${OPERATIONS_BASE_URL:-https://operations.dpbossking.com}}
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-${OPERATIONS_INTERNAL_KEY:-}}
-      JDK_JAVA_OPTIONS: "-XX:MaxRAMPercentage=65"
-    depends_on:
-      mongo-bootstrap:
-        condition: service_completed_successfully
+      WALLET_RAKE_RATE: ${WALLET_RAKE_RATE:-0.15}
+      GAME_VARIANT: ALL
+      INSTANCE_ID: ${INSTANCE_ID:-poker-backend-1}
+      POKER_RUNTIME_NODE: ${INSTANCE_ID:-poker-backend-1}
+      BOT_SCHEDULER_POOL_SIZE: ${BOT_SCHEDULER_POOL_SIZE:-64}
+      APP_TOURNAMENT_GAMEPLAY_ENABLED: "true"
+      APP_TOURNAMENT_AUTO_START_ENABLED: "true"
+      JDK_JAVA_OPTIONS: ${JDK_JAVA_OPTIONS:--XX:MaxRAMPercentage=65 -XX:+UseG1GC}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
       interval: 10s
@@ -64,7 +71,7 @@ services:
       start_period: 30s
     restart: unless-stopped
     stop_grace_period: 40s
-    mem_limit: 1g
+    mem_limit: ${BACKEND_MEM_LIMIT:-2g}
 
   admin-backend:
     build: ./admin-backend
@@ -85,6 +92,8 @@ services:
     depends_on:
       mongo-bootstrap:
         condition: service_completed_successfully
+      backend:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5050/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
@@ -103,7 +112,17 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  admin-frontend:
+    build: ./admin-frontend
+    ports:
+      - "127.0.0.1:${ADMIN_PROXY_PORT:-15680}:80"
+    depends_on:
+      admin-backend:
+        condition: service_healthy
+    restart: unless-stopped
+
   frontend-holdem:
+    profiles: ["variant-frontends"]
     build:
       context: .
       dockerfile: deploy/docker/player-variant.Dockerfile
@@ -117,6 +136,7 @@ services:
     restart: unless-stopped
 
   frontend-omaha:
+    profiles: ["variant-frontends"]
     build:
       context: .
       dockerfile: deploy/docker/player-variant.Dockerfile
@@ -130,6 +150,7 @@ services:
     restart: unless-stopped
 
   frontend-pineapple:
+    profiles: ["variant-frontends"]
     build:
       context: .
       dockerfile: deploy/docker/player-variant.Dockerfile
@@ -143,19 +164,21 @@ services:
     restart: unless-stopped
 
   frontend-five-card:
+    profiles: ["variant-frontends"]
     build:
       context: .
       dockerfile: deploy/docker/player-variant.Dockerfile
       args:
         VARIANT_DIR: frontend-five-card
     ports:
-      - "127.0.0.1:${FIVE_CARD_PROXY_PORT:-15779}:80"
+      - "127.0.0.1:${DRAW_PROXY_PORT:-15779}:80"
     depends_on:
       backend:
         condition: service_healthy
     restart: unless-stopped
 
   frontend-razz:
+    profiles: ["variant-frontends"]
     build:
       context: .
       dockerfile: deploy/docker/player-variant.Dockerfile
@@ -168,15 +191,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  admin-frontend:
-    build: ./admin-frontend
-    ports:
-      - "127.0.0.1:${ADMIN_PROXY_PORT:-15680}:80"
-    depends_on:
-      admin-backend:
-        condition: service_healthy
-    restart: unless-stopped
-
 secrets:
   mongo_root_password:
     file: ${MONGO_ROOT_PASSWORD_FILE:-.secrets/mongo-root-password}
@@ -186,4 +200,4 @@ secrets:
     file: ${MONGO_KEYFILE_FILE:-.secrets/mongo-keyfile}
 
 volumes:
-  staging_mongo_data:
+  single_backend_mongo_data:

@@ -30,7 +30,7 @@ public class TournamentOperations {
     private final String nodeId;
 
     public TournamentOperations(MongoTemplate mongo, GameSocketConnections sockets, MeterRegistry metrics,
-                                @Value("${POKER_RUNTIME_NODE:local}") String nodeId) {
+                                @Value("${INSTANCE_ID:${POKER_RUNTIME_NODE:local}}") String nodeId) {
         this.mongo = mongo;
         this.sockets = sockets;
         this.metrics = metrics;

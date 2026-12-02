@@ -29,7 +29,7 @@ import java.util.Locale;
 import java.util.Set;
 
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, TableProperties.class, WalletProperties.class, OperationsProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, TableProperties.class, WalletProperties.class, OperationsProperties.class, InstanceProperties.class})
 public class SecurityConfig {
 
     @Bean

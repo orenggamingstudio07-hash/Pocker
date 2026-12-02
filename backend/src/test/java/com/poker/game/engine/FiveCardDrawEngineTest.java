@@ -94,6 +94,34 @@ class FiveCardDrawEngineTest {
         assertThrows(GameActionException.class, () -> engine.apply(PlayerAction.fold(actor)));
     }
 
+    @Test
+    void reshufflesDiscardsWhenSixPlayersDrawThirtyCards() {
+        TexasHoldemEngine engine = new TexasHoldemEngine(
+                new TableConfig(10, 20, 1000, 6, 5),
+                new FiveCardDrawVariant(),
+                new SecureRandom()
+        );
+        for (int i = 0; i < 6; i++) {
+            engine.sitPlayer("p" + i, "Player" + i, i, 1000);
+        }
+        engine.startHand();
+        while (engine.state().getStatus() == GameStatus.PRE_FLOP) {
+            String actor = EngineHands.currentId(engine);
+            var legal = engine.legalActions(actor);
+            engine.apply(legal.allows(ActionType.CALL) ? PlayerAction.call(actor) : PlayerAction.check(actor));
+        }
+        assertEquals(GameStatus.DRAW, engine.state().getStatus());
+        for (int i = 0; i < 6; i++) {
+            String actor = EngineHands.currentId(engine);
+            engine.apply(PlayerAction.draw(actor, List.of(0, 1, 2, 3, 4)));
+        }
+        assertEquals(GameStatus.SECOND_BET, engine.state().getStatus());
+        for (int i = 0; i < 6; i++) {
+            assertEquals(5, engine.state().player("p" + i).getHoleCards().size());
+        }
+        assertTrue(engine.state().getEvents().stream().anyMatch(e -> "DECK_RESHUFFLED".equals(e.type())));
+    }
+
     private static TexasHoldemEngine drawTwoPlayers() {
         TexasHoldemEngine engine = new TexasHoldemEngine(
                 TableConfig.developmentDefaults(),

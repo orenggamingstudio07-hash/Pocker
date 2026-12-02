@@ -508,4 +508,54 @@ class TableServiceDurableSettlementTest {
         assertEquals(ErrorCodes.GAME_ALREADY_STARTED, ex.getCode());
         assertEquals(roomB.id(), tableService.seatedTableId(player3.getId()).orElse(null));
     }
+
+    @Test
+    void restoredEnginePreservesExactPersistedStackAndRecordsRakeAndBotTreasury() {
+        User bot = new User(UUID.randomUUID(), "bot_aarav_1", "bot_aarav_1@bot.poker.local", "hash");
+        User human = new User(UUID.randomUUID(), "local_hero", "local_hero@poker.local", "hash");
+        users.put(bot.getId(), bot);
+        users.put(human.getId(), human);
+
+        TableDetailResponse created = tableService.createTable(
+                human.getId(),
+                new CreateTableRequest("Rake & Bot Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        tableService.joinTable(tableId, human.getId(), new JoinTableRequest(0));
+        tableService.joinTable(tableId, bot.getId(), new JoinTableRequest(1));
+        tableService.startTable(tableId, human.getId());
+
+        // Human folds -> bot wins pot (30) with 15% rake (4) -> bot net = +16 (1016), human net = -20 (980)
+        String firstActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
+                ? human.getId().toString()
+                : bot.getId().toString();
+        if (firstActor.equals(bot.getId().toString())) {
+            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CALL", null, null, "b1"));
+        }
+        tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h1"));
+
+        var treasuryTxs = walletTxs.values().stream()
+                .filter(tx -> WalletService.PLATFORM_TREASURY.equals(tx.getPlayerId()))
+                .toList();
+        assertTrue(treasuryTxs.stream().anyMatch(tx -> WalletService.TX_PLATFORM_RAKE.equals(tx.getTransactionType())
+                && tx.getAmount().intValue() > 0));
+        assertTrue(treasuryTxs.stream().anyMatch(tx -> "BOT_HOUSE_WIN".equals(tx.getTransactionType())
+                && tx.getAmount().intValue() > 0));
+
+        // Simulate restart: new TableService instance loads persisted PokerTable where human has < startingChips
+        PokerTable persisted = tables.get(tableId);
+        int humanSavedStack = persisted.getPlayers().stream()
+                .filter(p -> human.getId().equals(p.getUserId()))
+                .findFirst().orElseThrow().getChipStack();
+        assertTrue(humanSavedStack < 1000);
+
+        PokerTableRepository freshRepo = mock(PokerTableRepository.class);
+        persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        when(freshRepo.findById(tableId)).thenReturn(Optional.of(persisted));
+        UserRepository freshUserRepo = mock(UserRepository.class);
+        when(freshUserRepo.findById(any(UUID.class))).thenAnswer(inv -> Optional.ofNullable(users.get(inv.getArgument(0))));
+        TableService restarted = new TableService(
+                freshRepo, freshUserRepo, new TableProperties(), mock(ApplicationEventPublisher.class),
+                walletService, stakeEscrowService);
+        assertEquals(humanSavedStack, restarted.engineSnapshot(tableId).state().player(human.getId().toString()).getChipStack());
+    }
 }

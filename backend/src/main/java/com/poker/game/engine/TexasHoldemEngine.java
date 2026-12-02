@@ -8,6 +8,7 @@ import com.poker.game.variants.TexasHoldemVariant;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,17 +18,24 @@ import java.util.Random;
 import java.util.Set;
 
 public class TexasHoldemEngine {
-    public record Snapshot(GameState.Snapshot state, List<Card> remainingDeck) {
+    public record Snapshot(GameState.Snapshot state, List<Card> remainingDeck, List<Card> discardPile, double rakeRate) {
         public Snapshot {
             Objects.requireNonNull(state, "state is required");
             remainingDeck = remainingDeck == null ? null : List.copyOf(remainingDeck);
+            discardPile = discardPile == null ? List.of() : List.copyOf(discardPile);
         }
     }
-    public Snapshot snapshot() { return new Snapshot(state.snapshot(), deck == null ? null : deck.snapshotCards()); }
+    public Snapshot snapshot() {
+        return new Snapshot(state.snapshot(), deck == null ? null : deck.snapshotCards(), discardPile, rakeRate);
+    }
     public static TexasHoldemEngine restore(Snapshot s) {
         GameState.Snapshot saved = s.state();
         TexasHoldemEngine engine = new TexasHoldemEngine(saved.gameId(), saved.tableConfig(), com.poker.game.variants.Variants.create(saved.variant()), new SecureRandom());
-        engine.state.restoreFrom(saved); engine.deck = s.remainingDeck() == null ? null : Deck.ofCards(s.remainingDeck());
+        engine.state.restoreFrom(saved);
+        engine.deck = s.remainingDeck() == null ? null : Deck.ofCards(s.remainingDeck());
+        engine.discardPile.clear();
+        engine.discardPile.addAll(s.discardPile());
+        engine.rakeRate = s.rakeRate();
         return engine;
     }
     public TexasHoldemEngine copy() { return restore(snapshot()); }
@@ -38,7 +46,9 @@ public class TexasHoldemEngine {
     private final PotManager potManager;
     private final TurnManager turnManager;
     private final GameState state;
+    private final List<Card> discardPile = new ArrayList<>();
     private Deck deck;
+    private double rakeRate;
 
     public TexasHoldemEngine() {
         this(TableConfig.developmentDefaults());
@@ -79,6 +89,13 @@ public class TexasHoldemEngine {
 
     public TableConfig config() {
         return config;
+    }
+
+    public void setRakeRate(double rakeRate) {
+        if (Double.isNaN(rakeRate) || rakeRate < 0.0 || rakeRate >= 1.0) {
+            throw new IllegalArgumentException("rakeRate must be in [0.0, 1.0)");
+        }
+        this.rakeRate = rakeRate;
     }
 
     public void sitPlayer(String playerId, String username) {
@@ -214,6 +231,7 @@ public class TexasHoldemEngine {
         state.setHandNumber(state.getHandNumber() + 1);
         state.clearHandResults();
         state.clearCommunityCards();
+        discardPile.clear();
         for (PlayerState player : state.getPlayers()) {
             player.resetForNewHand();
         }
@@ -428,8 +446,23 @@ public class TexasHoldemEngine {
         for (int index : descending) {
             removed.add(actor.discardHoleCard(index));
         }
+        int discardEnd = removed.size();
         for (int i = 0; i < removed.size(); i++) {
+            if (deck.remainingCards() == 0 && !discardPile.isEmpty()) {
+                Collections.shuffle(discardPile, random);
+                deck.addCards(discardPile);
+                discardPile.clear();
+                state.addEvent("DECK_RESHUFFLED", "Discarded cards reshuffled into draw deck");
+            }
+            if (deck.remainingCards() == 0) {
+                Collections.shuffle(removed, random);
+                deck.addCards(removed.subList(i, removed.size()));
+                discardEnd = Math.min(discardEnd, i);
+            }
             actor.addHoleCard(deck.draw());
+        }
+        if (discardEnd > 0) {
+            discardPile.addAll(removed.subList(0, discardEnd));
         }
         actor.markDrawCompleted();
         if (removed.isEmpty()) {
@@ -829,8 +862,9 @@ public class TexasHoldemEngine {
         applyPayouts(payouts);
     }
 
-    private void applyPayouts(List<Payout> payouts) {
+    private void applyPayouts(List<Payout> rawPayouts) {
         state.setStatus(GameStatus.PAYOUT);
+        List<Payout> payouts = deductRake(rawPayouts);
         for (Payout payout : payouts) {
             PlayerState player = requirePlayer(payout.playerId());
             player.credit(payout.amount());
@@ -843,6 +877,41 @@ public class TexasHoldemEngine {
         state.setCurrentTurnSeat(-1);
         state.setBettingRound(BettingRound.NONE);
         state.setStatus(GameStatus.NEXT_HAND);
+    }
+
+    private List<Payout> deductRake(List<Payout> rawPayouts) {
+        if (rakeRate <= 0.0 || rawPayouts.isEmpty()) {
+            state.setRakeAmount(0);
+            return rawPayouts;
+        }
+        int totalPot = rawPayouts.stream().mapToInt(Payout::amount).sum();
+        int totalRake = (int) Math.floor(totalPot * rakeRate);
+        if (totalRake <= 0 || totalRake >= totalPot) {
+            state.setRakeAmount(0);
+            return rawPayouts;
+        }
+        int[] adjusted = new int[rawPayouts.size()];
+        int deducted = 0;
+        for (int i = 0; i < rawPayouts.size(); i++) {
+            int raw = rawPayouts.get(i).amount();
+            int share = (int) Math.floor((long) raw * totalRake / (double) totalPot);
+            adjusted[i] = raw - share;
+            deducted += share;
+        }
+        int remainder = totalRake - deducted;
+        for (int i = 0; i < adjusted.length && remainder > 0; i++) {
+            if (adjusted[i] > 0) {
+                adjusted[i]--;
+                remainder--;
+            }
+        }
+        List<Payout> result = new ArrayList<>(rawPayouts.size());
+        for (int i = 0; i < rawPayouts.size(); i++) {
+            result.add(new Payout(rawPayouts.get(i).playerId(), adjusted[i]));
+        }
+        state.setRakeAmount(totalRake);
+        state.addEvent("RAKE", "Platform rake " + totalRake);
+        return List.copyOf(result);
     }
 
     private void beginBettingRound(BettingRound round, GameStatus status, boolean preflop) {

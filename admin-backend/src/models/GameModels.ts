@@ -102,3 +102,46 @@ const PokerTableSchema = new Schema(
 );
 
 export const PokerTable = mongoose.model('PokerTable', PokerTableSchema);
+
+// 6. player_hand_history collection (written by Java backend after each completed hand)
+const PlayerHandHistorySchema = new Schema(
+  {
+    _id: { type: String },
+    playerId: { type: String, index: true },
+    tableId: { type: String, index: true },
+    tableName: { type: String },
+    variant: { type: String, index: true },
+    handNumber: { type: Number },
+    smallBlind: { type: Number, default: 10 },
+    bigBlind: { type: Number, default: 20 },
+    outcome: { type: String },
+    wonAmount: { type: Number, default: 0 },
+    netChips: { type: Number, default: 0 },
+    potAmount: { type: Number, default: 0 },
+    rakeAmount: { type: Number, default: 0 },
+    playerHoleCards: { type: [String], default: [] },
+    communityCards: { type: [String], default: [] },
+    handDescription: { type: String },
+    yourHandDescription: { type: String },
+    winnerNames: { type: [String], default: [] },
+    playerCount: { type: Number, default: 0 },
+    participants: { type: Array, default: [] },
+    finishedAt: { type: Date, index: true },
+  },
+  { collection: 'player_hand_history', timestamps: false, strict: false }
+);
+
+export const PlayerHandHistory = mongoose.model('PlayerHandHistory', PlayerHandHistorySchema);
+
+// 7. users collection (for bot/human classification)
+const PokerUserSchema = new Schema(
+  {
+    _id: { type: Schema.Types.Mixed },
+    username: { type: String },
+    email: { type: String },
+    displayName: { type: String },
+  },
+  { collection: 'users', timestamps: false, strict: false }
+);
+
+export const PokerUser = mongoose.model('PokerUser', PokerUserSchema);

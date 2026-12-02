@@ -64,7 +64,7 @@ public class BotService {
 
     public void fillAndMaybeStart(UUID tableId) {
         PokerTable table = tableRepository.findById(tableId).orElse(null);
-        if (table == null || table.isTournament()) {
+        if (table == null || table.isTournament() || !tableService.isTableOwnedBySelf(table)) {
             return;
         }
         // Private invite-code rooms never fill with bots and never auto-start;
@@ -104,7 +104,7 @@ public class BotService {
 
     public void maybeAct(UUID tableId) {
         PokerTable table = tableRepository.findById(tableId).orElse(null);
-        if (table == null || table.isTournament()) {
+        if (table == null || table.isTournament() || !tableService.isTableOwnedBySelf(table)) {
             return;
         }
         TexasHoldemEngine engine;

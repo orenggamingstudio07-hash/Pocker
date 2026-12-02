@@ -55,9 +55,12 @@ public class GameBroadcaster {
     }
 
     public void broadcast(UUID tableId, WsEventType type) {
-        for (UUID userId : sessionRegistry.subscribers(tableId)) {
-            sendToUser(tableId, userId, type);
+        var subscribers = sessionRegistry.subscribers(tableId);
+        if (subscribers.isEmpty()) {
+            return;
         }
+        var states = tableService.getStatesForBroadcast(tableId, subscribers);
+        states.forEach((userId, state) -> sendState(tableId, userId, type, state));
     }
 
     public void sendToUser(UUID tableId, UUID userId, WsEventType type) {

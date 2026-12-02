@@ -1,7 +1,9 @@
 package com.poker.service;
 
 import com.poker.bot.BotService;
+import com.poker.config.InstanceProperties;
 import com.poker.config.TableProperties;
+import com.poker.config.WalletProperties;
 import com.poker.dto.CreateTableRequest;
 import com.poker.dto.GameActionRequest;
 import com.poker.dto.JoinTableRequest;
@@ -44,12 +46,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,7 +88,14 @@ public class TableService {
     private final WalletService walletService;
     private final StakeEscrowService stakeEscrowService;
     private final HandHistoryService handHistoryService;
+    private final WalletProperties walletProperties;
+    private final InstanceProperties instanceProperties;
     private final Map<UUID, TexasHoldemEngine> engines = new ConcurrentHashMap<>();
+    private final Map<UUID, PokerTable> tableCache = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> ownedEpochs = new ConcurrentHashMap<>();
+    private final Map<UUID, User> userCache = new ConcurrentHashMap<>();
+    @Autowired(required = false)
+    private MongoTemplate mongoTemplate;
     private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
     /** tableId:userId -> active buy-in/rebuy escrow id */
     private final Map<String, String> seatEscrows = new ConcurrentHashMap<>();
@@ -110,7 +126,32 @@ public class TableService {
             WalletService walletService,
             StakeEscrowService stakeEscrowService
     ) {
-        this(tableRepository, userRepository, tableProperties, events, walletService, stakeEscrowService, null);
+        this(tableRepository, userRepository, tableProperties, events, walletService, stakeEscrowService, null, new WalletProperties(), new InstanceProperties());
+    }
+
+    public TableService(
+            PokerTableRepository tableRepository,
+            UserRepository userRepository,
+            TableProperties tableProperties,
+            ApplicationEventPublisher events,
+            WalletService walletService,
+            StakeEscrowService stakeEscrowService,
+            HandHistoryService handHistoryService
+    ) {
+        this(tableRepository, userRepository, tableProperties, events, walletService, stakeEscrowService, handHistoryService, new WalletProperties(), new InstanceProperties());
+    }
+
+    public TableService(
+            PokerTableRepository tableRepository,
+            UserRepository userRepository,
+            TableProperties tableProperties,
+            ApplicationEventPublisher events,
+            WalletService walletService,
+            StakeEscrowService stakeEscrowService,
+            HandHistoryService handHistoryService,
+            WalletProperties walletProperties
+    ) {
+        this(tableRepository, userRepository, tableProperties, events, walletService, stakeEscrowService, handHistoryService, walletProperties, new InstanceProperties());
     }
 
     @Autowired
@@ -121,7 +162,9 @@ public class TableService {
             ApplicationEventPublisher events,
             WalletService walletService,
             StakeEscrowService stakeEscrowService,
-            HandHistoryService handHistoryService
+            HandHistoryService handHistoryService,
+            WalletProperties walletProperties,
+            InstanceProperties instanceProperties
     ) {
         this.tableRepository = tableRepository;
         this.userRepository = userRepository;
@@ -130,29 +173,72 @@ public class TableService {
         this.walletService = walletService;
         this.stakeEscrowService = stakeEscrowService;
         this.handHistoryService = handHistoryService;
+        this.walletProperties = walletProperties != null ? walletProperties : new WalletProperties();
+        this.instanceProperties = instanceProperties != null ? instanceProperties : new InstanceProperties();
+    }
+
+    public String gameVariant() {
+        return instanceProperties.getGameVariant();
+    }
+
+    public String instanceId() {
+        return instanceProperties.getInstanceId();
+    }
+
+    public boolean isTableOwnedBySelf(PokerTable table) {
+        if (table == null || !instanceProperties.supportsVariant(table.getVariant())) {
+            return false;
+        }
+        String token = table.getOwnerToken();
+        if (token == null || token.isBlank()) {
+            String owner = table.getOwnerInstanceId();
+            return owner == null || owner.isBlank() || owner.equals(instanceProperties.getInstanceId());
+        }
+        if (token.equals(instanceProperties.getProcessToken())) {
+            return true;
+        }
+        return table.getOwnerLeaseUntil() != null && Instant.now().isAfter(table.getOwnerLeaseUntil());
+    }
+
+    public void assertCashTableSupported(UUID tableId) {
+        requireTable(tableId);
     }
 
     public List<TableSummaryResponse> listTables() {
+        List<PokerTable> active = tableRepository.findActivePublicCashTables(PageRequest.of(0, 100));
+        if (active != null && !active.isEmpty()) {
+            return active.stream()
+                    .filter(table -> instanceProperties.supportsVariant(table.getVariant()))
+                    .map(TableMapper::toSummary)
+                    .toList();
+        }
         return tableRepository.findAllByOrderByCreatedAtDesc().stream()
-                .filter(table -> !table.isPrivateRoom())
+                .filter(table -> !table.isPrivateRoom() && instanceProperties.supportsVariant(table.getVariant()))
+                .limit(100)
                 .map(TableMapper::toSummary)
                 .toList();
     }
 
     public java.util.Optional<UUID> seatedTableId(UUID userId) {
-        return tableRepository.findCashTablesByPlayersUserId(userId).stream().findFirst().map(PokerTable::getId);
+        return tableRepository.findCashTablesByPlayersUserId(userId).stream()
+                .filter(table -> instanceProperties.supportsVariant(table.getVariant()))
+                .findFirst()
+                .map(PokerTable::getId);
     }
 
     public Optional<TableDetailResponse> activeTable(UUID userId) {
         return tableRepository.findCashTablesByPlayersUserId(userId).stream()
+                .filter(table -> instanceProperties.supportsVariant(table.getVariant()))
                 .findFirst()
                 .map(table -> TableMapper.toDetailForViewer(table, userId));
     }
 
     public TableDetailResponse createTable(UUID userId, CreateTableRequest request) {
         PreparedTable prepared = prepareNewTable(userId, request, Boolean.TRUE.equals(request.privateRoom()));
-        PokerTable saved = tableRepository.save(prepared.table());
-        engines.put(saved.getId(), new TexasHoldemEngine(saved.getId().toString(), prepared.config(), prepared.variant()));
+        PokerTable saved = saveAndCache(prepared.table());
+        TexasHoldemEngine engine = new TexasHoldemEngine(saved.getId().toString(), prepared.config(), prepared.variant());
+        applyConfiguredRake(engine);
+        engines.put(saved.getId(), engine);
         return TableMapper.toDetailForViewer(saved, userId);
     }
 
@@ -168,6 +254,7 @@ public class TableService {
 
         PokerTable table = prepared.table();
         TexasHoldemEngine engine = new TexasHoldemEngine(table.getId().toString(), prepared.config(), prepared.variant());
+        applyConfiguredRake(engine);
         String escrowId = stakeEscrowService.reserveEntry(
                 userId.toString(),
                 table.getStartingChips(),
@@ -178,7 +265,7 @@ public class TableService {
             engine.sitPlayer(userId.toString(), creator.getDisplayName());
             PlayerState seated = engine.state().player(userId.toString());
             table.addPlayer(new PokerTablePlayer(creator, seated.getSeat(), seated.getChipStack(), escrowId));
-            PokerTable saved = tableRepository.save(table);
+            PokerTable saved = saveAndCache(table);
             seatEscrows.put(seatKey(saved.getId(), userId), escrowId);
             engines.put(saved.getId(), engine);
             TableDetailResponse detail = TableMapper.toDetailForViewer(saved, userId);
@@ -204,8 +291,11 @@ public class TableService {
             throw new InvalidGameActionException("Server is currently draining for maintenance; no new tables can be created.");
         }
         User creator = requireUser(userId);
-        String variant = request.variant() == null || request.variant().isBlank()
+        String defaultVariant = instanceProperties.isAllVariants()
                 ? TexasHoldemVariant.NAME
+                : instanceProperties.getGameVariant();
+        String variant = request.variant() == null || request.variant().isBlank()
+                ? defaultVariant
                 : request.variant().trim().toUpperCase();
         PokerVariant pokerVariant;
         try {
@@ -213,6 +303,7 @@ public class TableService {
         } catch (IllegalArgumentException ex) {
             throw new InvalidGameActionException(ex.getMessage());
         }
+        instanceProperties.assertSupportsVariant(pokerVariant.getName());
 
         int smallBlind = valueOr(request.smallBlind(), tableProperties.getSmallBlind());
         int bigBlind = valueOr(request.bigBlind(), tableProperties.getBigBlind());
@@ -238,6 +329,10 @@ public class TableService {
                 roomCode,
                 privateRoom
         );
+        table.setOwnerInstanceId(instanceProperties.getInstanceId());
+        table.setOwnerToken(instanceProperties.getProcessToken());
+        table.setOwnerEpoch(1L);
+        table.setOwnerLeaseUntil(Instant.now().plusSeconds(instanceProperties.getOwnerLeaseSeconds()));
         return new PreparedTable(creator, pokerVariant, config, table);
     }
 
@@ -295,6 +390,8 @@ public class TableService {
         if (table.getStatus() != TableStatus.WAITING && table.getStatus() != TableStatus.PLAYING) {
             throw new InvalidGameActionException("This room is no longer accepting players.");
         }
+        instanceProperties.assertSupportsVariant(table.getVariant());
+        assertOwnerOrClaim(table);
         return table;
     }
 
@@ -422,7 +519,7 @@ public class TableService {
                 PlayerState seated = engine.state().player(userId.toString());
                 PokerTablePlayer seatedPlayer = new PokerTablePlayer(user, seated.getSeat(), seated.getChipStack(), escrowId);
                 table.addPlayer(seatedPlayer);
-                tableRepository.save(table);
+                saveAndCache(table);
             } catch (RuntimeException ex) {
                 engines.put(tableId, TexasHoldemEngine.restore(beforeSit));
                 table.restoreSnapshot(statusBeforeSit, playersBeforeSit);
@@ -470,6 +567,7 @@ public class TableService {
             List<HandHistoryService.DepartedParticipant> departedBefore = snapshotDeparted(tableId);
 
             try {
+                verifyActiveOwnershipFence(table);
                 int cashOut = leavingPlayer != null ? leavingPlayer.getChipStack() : seated.getChipStack();
                 engine.abandonSeat(userId.toString());
                 table.removePlayer(seated);
@@ -502,7 +600,7 @@ public class TableService {
                     cleanupDeletedPrivateRoom(table);
                     return detail;
                 }
-                tableRepository.save(table);
+                saveAndCache(table);
                 TableDetailResponse detail = TableMapper.toDetail(requireTable(tableId));
                 publish(tableId, WsEventType.PLAYER_LEFT);
                 return detail;
@@ -532,6 +630,7 @@ public class TableService {
     private void cleanupDeletedPrivateRoom(PokerTable table) {
         UUID tableId = table.getId();
         engines.remove(tableId);
+        tableCache.remove(tableId);
         turnTimers.remove(tableId);
         clearHandTracking(tableId);
         tableRepository.delete(table);
@@ -554,6 +653,7 @@ public class TableService {
             List<HandHistoryService.DepartedParticipant> departedBefore = snapshotDeparted(tableId);
             GameStatus gameStatusBefore = engine.state().getStatus();
             try {
+                verifyActiveOwnershipFence(table);
                 removeDepartedEnginePlayers(table, engine);
                 if (!evictExpiredOperatorPlayers(table, engine)) {
                     throw new ApiException(HttpStatus.UNAUTHORIZED, "OPERATOR_SESSION_EXPIRED",
@@ -571,7 +671,7 @@ public class TableService {
                 captureHandStart(table, engine);
                 engine.startHand();
                 syncStatusAndStacks(table, engine);
-                tableRepository.save(table);
+                saveAndCache(table);
                 recordIfHandCompleted(table, engine, gameStatusBefore);
                 TableStateResponse state = TableMapper.toSanitizedState(table, engine, userId, syncTurnTimer(table, engine));
                 publish(tableId, WsEventType.HAND_STARTED);
@@ -588,7 +688,7 @@ public class TableService {
 
     public boolean maybeStartNextHand(UUID tableId) {
         synchronized (lockFor(tableId)) {
-            PokerTable table = tableRepository.findById(tableId).orElse(null);
+            PokerTable table = findCashTableCached(tableId);
             if (table == null || table.isTournament()) {
                 return false;
             }
@@ -605,11 +705,12 @@ public class TableService {
             Set<String> humansBefore = snapshotHumanIds(tableId);
             List<HandHistoryService.DepartedParticipant> departedBefore = snapshotDeparted(tableId);
             try {
+                verifyActiveOwnershipFence(table);
                 removeDepartedEnginePlayers(table, engine);
                 if (!evictExpiredOperatorPlayers(table, engine)) {
                     engine.state().setStatus(GameStatus.WAITING);
                     syncStatusAndStacks(table, engine);
-                    tableRepository.save(table);
+                    saveAndCache(table);
                     return false;
                 }
                 fundRebuys(table, engine);
@@ -620,13 +721,13 @@ public class TableService {
                 if (engine.state().getPlayers().size() < 2) {
                     engine.state().setStatus(GameStatus.WAITING);
                     syncStatusAndStacks(table, engine);
-                    tableRepository.save(table);
+                    saveAndCache(table);
                     return false;
                 }
                 captureHandStart(table, engine);
                 engine.startHand();
                 syncStatusAndStacks(table, engine);
-                tableRepository.save(table);
+                saveAndCache(table);
                 recordIfHandCompleted(table, engine, GameStatus.STARTING);
                 syncTurnTimer(table, engine);
                 publish(tableId, WsEventType.HAND_STARTED);
@@ -757,13 +858,35 @@ public class TableService {
 
     /** Refunds OPEN escrows whose player is no longer seated (restart / abandoned tables). */
     public int recoverOrphanEscrows() {
-        var seatedKeys = tableRepository.findAllByOrderByCreatedAtDesc().stream()
-                .flatMap(t -> t.getPlayers().stream().map(p -> t.getId() + ":" + p.getUserId()))
-                .collect(java.util.stream.Collectors.toSet());
+        var allCashTables = tableRepository.findAllByOrderByCreatedAtDesc();
+        var tableVariants = new HashMap<String, String>();
+        var seatedKeys = new java.util.HashSet<String>();
+        for (PokerTable t : allCashTables) {
+            if (t.getId() != null) {
+                tableVariants.put(t.getId().toString(), t.getVariant());
+                for (PokerTablePlayer p : t.getPlayers()) {
+                    seatedKeys.add(t.getId() + ":" + p.getUserId());
+                }
+            }
+        }
         int refunded = 0;
         for (var escrow : stakeEscrowService.findAllOpen()) {
-            String seat = escrow.getTableId() + ":" + escrow.getPlayerId();
-            boolean seated = escrow.getTableId() != null && seatedKeys.contains(seat);
+            String tableId = escrow.getTableId();
+            if (tableId != null) {
+                String variant = tableVariants.get(tableId);
+                if (variant != null && !instanceProperties.supportsVariant(variant)) {
+                    continue;
+                }
+                if (variant == null && !instanceProperties.isAllVariants()
+                        && !instanceProperties.getInstanceId().equals(escrow.getHolderNode())) {
+                    continue;
+                }
+            } else if (!instanceProperties.isAllVariants()
+                    && !instanceProperties.getInstanceId().equals(escrow.getHolderNode())) {
+                continue;
+            }
+            String seat = tableId + ":" + escrow.getPlayerId();
+            boolean seated = tableId != null && seatedKeys.contains(seat);
             if (!seated) {
                 try {
                     if (stakeEscrowService.refundStake(escrow.getId(), "Orphan seat recovered, entry returned")) {
@@ -793,10 +916,27 @@ public class TableService {
         }
     }
 
+    /** Computes sanitized views for all table subscribers in a single lock & zero per-user DB reads. */
+    public Map<UUID, TableStateResponse> getStatesForBroadcast(UUID tableId, Collection<UUID> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return Map.of();
+        }
+        synchronized (lockFor(tableId)) {
+            PokerTable table = requireTable(tableId);
+            TexasHoldemEngine engine = engineFor(table);
+            Instant deadline = syncTurnTimer(table, engine);
+            Map<UUID, TableStateResponse> states = new HashMap<>(userIds.size() * 2);
+            for (UUID userId : userIds) {
+                states.put(userId, TableMapper.toSanitizedState(table, engine, userId, deadline));
+            }
+            return states;
+        }
+    }
+
     /** When the player to act must move by; empty when nobody is on the clock. */
     public Optional<Instant> turnDeadline(UUID tableId) {
         synchronized (lockFor(tableId)) {
-            PokerTable table = tableRepository.findById(tableId).orElse(null);
+            PokerTable table = findCashTableCached(tableId);
             if (table == null || table.isTournament()) {
                 turnTimers.remove(tableId);
                 return Optional.empty();
@@ -811,7 +951,7 @@ public class TableService {
      */
     public boolean enforceTurnTimeout(UUID tableId) {
         synchronized (lockFor(tableId)) {
-            PokerTable table = tableRepository.findById(tableId).orElse(null);
+            PokerTable table = findCashTableCached(tableId);
             TurnTimer timer = turnTimers.get(tableId);
             if (table == null || table.isTournament() || timer == null || Instant.now().isBefore(timer.deadline())) {
                 return false;
@@ -829,6 +969,7 @@ public class TableService {
             GameStatus before = state.getStatus();
             int communityBefore = state.getCommunityCards().size();
             try {
+                verifyActiveOwnershipFence(table);
                 engine.apply(action);
             } catch (RuntimeException ex) {
                 log.warn("Turn timeout action failed at {}: {}", tableId, ex.getMessage());
@@ -913,9 +1054,10 @@ public class TableService {
             GameStatus before = engine.state().getStatus();
             int communityBefore = engine.state().getCommunityCards().size();
             try {
+                verifyActiveOwnershipFence(table);
                 engine.apply(action);
                 syncStatusAndStacks(table, engine);
-                tableRepository.save(table);
+                saveAndCache(table);
             } catch (RuntimeException ex) {
                 engines.put(tableId, TexasHoldemEngine.restore(engineBefore));
                 table.restoreSnapshot(statusBefore, playersBefore);
@@ -963,7 +1105,7 @@ public class TableService {
 
     public boolean markConnected(UUID tableId, UUID userId, boolean connected) {
         synchronized (lockFor(tableId)) {
-            PokerTable table = tableRepository.findById(tableId).orElse(null);
+            PokerTable table = findCashTableCached(tableId);
             if (table == null || table.isTournament()) {
                 return false;
             }
@@ -976,7 +1118,7 @@ public class TableService {
     }
 
     public List<UUID> seatedUserIds(UUID tableId) {
-        PokerTable table = tableRepository.findById(tableId).orElse(null);
+        PokerTable table = findCashTableCached(tableId);
         if (table == null || table.isTournament()) {
             return List.of();
         }
@@ -993,6 +1135,12 @@ public class TableService {
     }
 
     private void publish(UUID tableId, WsEventType type) {
+        PokerTable cached = tableCache.get(tableId);
+        if (cached != null && cached.getOwnerToken() != null
+                && !cached.getOwnerToken().equals(instanceProperties.getProcessToken())) {
+            evictLocalTableState(tableId);
+            return;
+        }
         events.publishEvent(new TableUpdatedEvent(tableId, type));
     }
 
@@ -1033,16 +1181,24 @@ public class TableService {
                     tableProperties.getMaxDrawCount()
             );
             TexasHoldemEngine engine = new TexasHoldemEngine(id.toString(), config, Variants.create(table.getVariant()));
+            applyConfiguredRake(engine);
             for (PokerTablePlayer player : table.getPlayers()) {
-                engine.sitPlayer(
+                engine.restoreSeat(
                         player.getUserId().toString(),
                         player.getUsername(),
                         player.getSeat(),
-                        Math.max(player.getChipStack(), table.getStartingChips())
+                        Math.max(0, player.getChipStack())
                 );
             }
             return engine;
         });
+    }
+
+    private void applyConfiguredRake(TexasHoldemEngine engine) {
+        double rake = walletProperties.getRakeRate();
+        if (rake > 0.0 && rake < 1.0) {
+            engine.setRakeRate(rake);
+        }
     }
 
     private void syncStatusAndStacks(PokerTable table, TexasHoldemEngine engine) {
@@ -1072,19 +1228,193 @@ public class TableService {
                 .findFirst();
     }
 
+    private void verifyActiveOwnershipFence(PokerTable table) {
+        if (table == null) {
+            return;
+        }
+        String selfToken = instanceProperties.getProcessToken();
+        if (table.getOwnerToken() != null && !table.getOwnerToken().equals(selfToken)) {
+            evictLocalTableState(table.getId());
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "TABLE_OWNED_BY_OTHER_INSTANCE",
+                    "Table " + table.getId() + " ownership was lost to another process."
+            );
+        }
+        if (mongoTemplate != null && table.getId() != null && ownedEpochs.containsKey(table.getId())) {
+            long expectedEpoch = ownedEpochs.get(table.getId());
+            Instant renewedLease = Instant.now().plusSeconds(instanceProperties.getOwnerLeaseSeconds());
+            Query fenceQuery = Query.query(Criteria.where("_id").is(table.getId())
+                    .and("ownerToken").is(selfToken)
+                    .and("ownerEpoch").is(expectedEpoch));
+            Update renewUpdate = new Update().set("ownerLeaseUntil", renewedLease);
+            PokerTable fenced = mongoTemplate.findAndModify(
+                    fenceQuery, renewUpdate, FindAndModifyOptions.options().returnNew(true), PokerTable.class);
+            if (fenced == null) {
+                evictLocalTableState(table.getId());
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "TABLE_OWNED_BY_OTHER_INSTANCE",
+                        "Fencing token mismatch for table " + table.getId() + "; stale owner fenced."
+                );
+            }
+            table.setOwnerLeaseUntil(fenced.getOwnerLeaseUntil());
+        }
+    }
+
+    private PokerTable saveAndCache(PokerTable table) {
+        String selfToken = instanceProperties.getProcessToken();
+        verifyActiveOwnershipFence(table);
+        table.setOwnerLeaseUntil(Instant.now().plusSeconds(instanceProperties.getOwnerLeaseSeconds()));
+        PokerTable saved = tableRepository.save(table);
+        if (saved == null) {
+            saved = table;
+        }
+        if (saved.getOwnerEpoch() > 0 && selfToken.equals(saved.getOwnerToken())) {
+            ownedEpochs.put(saved.getId(), saved.getOwnerEpoch());
+        }
+        if (tableCache.size() > 5_000) {
+            tableCache.entrySet().removeIf(e ->
+                    e.getValue().getStatus() == TableStatus.WAITING && e.getValue().getPlayers().isEmpty());
+        }
+        tableCache.put(saved.getId(), saved);
+        return saved;
+    }
+
+    private void evictLocalTableState(UUID tableId) {
+        if (tableId == null) {
+            return;
+        }
+        engines.remove(tableId);
+        tableCache.remove(tableId);
+        ownedEpochs.remove(tableId);
+        turnTimers.remove(tableId);
+        clearHandTracking(tableId);
+    }
+
+    private PokerTable loadCashTableRaw(UUID tableId) {
+        PokerTable cached = tableCache.get(tableId);
+        if (cached != null) {
+            return cached.isTournament() ? null : cached;
+        }
+        PokerTable loaded = tableRepository.findById(tableId).orElse(null);
+        if (loaded != null && !loaded.isTournament()) {
+            if (isTableOwnedBySelf(loaded)) {
+                tableCache.put(tableId, loaded);
+            }
+            return loaded;
+        }
+        return null;
+    }
+
+    private PokerTable findCashTableCached(UUID tableId) {
+        PokerTable table = loadCashTableRaw(tableId);
+        if (table == null || !isTableOwnedBySelf(table)) {
+            return null;
+        }
+        return table;
+    }
+
     private PokerTable requireTable(UUID tableId) {
-        return tableRepository.findById(tableId)
-                .filter(table -> !table.isTournament())
-                .orElseThrow(() -> new GameNotFoundException(tableId));
+        PokerTable table = loadCashTableRaw(tableId);
+        if (table == null) {
+            throw new GameNotFoundException(tableId);
+        }
+        instanceProperties.assertSupportsVariant(table.getVariant());
+        assertOwnerOrClaim(table);
+        return table;
+    }
+
+    private void assertOwnerOrClaim(PokerTable table) {
+        String selfToken = instanceProperties.getProcessToken();
+        String selfId = instanceProperties.getInstanceId();
+        Instant now = Instant.now();
+        Instant newLease = now.plusSeconds(instanceProperties.getOwnerLeaseSeconds());
+
+        String currentToken = table.getOwnerToken();
+        boolean unowned = currentToken == null || currentToken.isBlank();
+        boolean sameToken = selfToken.equals(currentToken);
+        boolean leaseExpired = table.getOwnerLeaseUntil() != null && now.isAfter(table.getOwnerLeaseUntil());
+
+        if (sameToken && !leaseExpired) {
+            ownedEpochs.put(table.getId(), table.getOwnerEpoch());
+            return;
+        }
+
+        if (unowned || leaseExpired || sameToken) {
+            if (mongoTemplate != null) {
+                Criteria ownershipCriteria = new Criteria().orOperator(
+                        Criteria.where("ownerToken").is(null),
+                        Criteria.where("ownerToken").is(""),
+                        Criteria.where("ownerToken").is(selfToken),
+                        Criteria.where("ownerLeaseUntil").lt(now)
+                );
+                Query claimQuery = Query.query(new Criteria().andOperator(
+                        Criteria.where("_id").is(table.getId()),
+                        ownershipCriteria
+                ));
+                Update claimUpdate = new Update()
+                        .set("ownerInstanceId", selfId)
+                        .set("ownerToken", selfToken)
+                        .set("ownerLeaseUntil", newLease)
+                        .inc("ownerEpoch", 1L);
+                PokerTable claimed = mongoTemplate.findAndModify(
+                        claimQuery, claimUpdate, FindAndModifyOptions.options().returnNew(true), PokerTable.class);
+                if (claimed == null) {
+                    evictLocalTableState(table.getId());
+                    throw new ApiException(
+                            HttpStatus.CONFLICT,
+                            "TABLE_OWNED_BY_OTHER_INSTANCE",
+                            "Table " + table.getId() + " was claimed concurrently by another backend process."
+                    );
+                }
+                table.setOwnerInstanceId(claimed.getOwnerInstanceId());
+                table.setOwnerToken(claimed.getOwnerToken());
+                table.setOwnerEpoch(claimed.getOwnerEpoch());
+                table.setOwnerLeaseUntil(claimed.getOwnerLeaseUntil());
+                tableCache.put(table.getId(), claimed);
+                ownedEpochs.put(table.getId(), claimed.getOwnerEpoch());
+                return;
+            }
+            table.setOwnerInstanceId(selfId);
+            table.setOwnerToken(selfToken);
+            table.setOwnerEpoch(table.getOwnerEpoch() + 1L);
+            table.setOwnerLeaseUntil(newLease);
+            PokerTable saved = tableRepository.save(table);
+        if (saved == null) {
+            saved = table;
+        }
+            tableCache.put(saved.getId(), saved);
+            ownedEpochs.put(saved.getId(), saved.getOwnerEpoch());
+            return;
+        }
+
+        evictLocalTableState(table.getId());
+        throw new ApiException(
+                HttpStatus.CONFLICT,
+                "TABLE_OWNED_BY_OTHER_INSTANCE",
+                "Table " + table.getId() + " is owned by another active backend process (" + table.getOwnerInstanceId() + ")."
+        );
     }
 
     public boolean isTournamentTable(UUID id) {
+        if (tableCache.containsKey(id)) {
+            return false;
+        }
         return tableRepository.findById(id).filter(PokerTable::isTournament).isPresent();
     }
 
     private User requireUser(UUID userId) {
-        return userRepository.findById(userId)
+        User cached = userCache.get(userId);
+        if (cached != null) {
+            return cached;
+        }
+        User loaded = userRepository.findById(userId)
                 .orElseThrow(() -> new PlayerNotFoundException(userId));
+        if (userCache.size() < 20_000) {
+            userCache.put(userId, loaded);
+        }
+        return loaded;
     }
 
     private void captureHandStart(PokerTable table, TexasHoldemEngine engine) {
@@ -1105,10 +1435,7 @@ public class TableService {
     }
 
     private void recordIfHandCompleted(PokerTable table, TexasHoldemEngine engine, GameStatus before) {
-        if (handHistoryService == null || before == GameStatus.NEXT_HAND) {
-            return;
-        }
-        if (engine.state().getStatus() != GameStatus.NEXT_HAND) {
+        if (before == GameStatus.NEXT_HAND || engine.state().getStatus() != GameStatus.NEXT_HAND) {
             return;
         }
         UUID tableId = table.getId();
@@ -1120,10 +1447,97 @@ public class TableService {
             }
         }
         List<HandHistoryService.DepartedParticipant> departed = departedDuringHand.remove(tableId);
+        settleHandTreasury(table, engine.state(), starts, humans, departed);
+        if (handHistoryService == null) {
+            return;
+        }
         try {
             handHistoryService.recordCompletedHand(table, engine.state(), starts, departed, humans);
         } catch (RuntimeException ex) {
             log.warn("Failed to persist hand history for table {} hand {}: {}", tableId, engine.state().getHandNumber(), ex.getMessage());
+        }
+    }
+
+    private void settleHandTreasury(
+            PokerTable table,
+            GameState state,
+            Map<String, Integer> starts,
+            Set<String> humans,
+            List<HandHistoryService.DepartedParticipant> departed
+    ) {
+        if (table.isTournament() || state.getHandNumber() <= 0) {
+            return;
+        }
+        String tableIdStr = table.getId().toString();
+        int handNumber = state.getHandNumber();
+        String gameKey = tableIdStr + ":" + handNumber;
+        Map<String, Object> meta = Map.of(
+                "tableId", tableIdStr,
+                "handNumber", handNumber,
+                "variant", table.getVariant()
+        );
+        try {
+            int rake = state.getRakeAmount();
+            if (rake > 0) {
+                walletService.credit(
+                        WalletService.PLATFORM_TREASURY,
+                        BigDecimal.valueOf(rake),
+                        WalletService.TX_PLATFORM_RAKE,
+                        "RAKE_" + tableIdStr + "_" + handNumber,
+                        gameKey,
+                        "Platform rake (" + table.getVariant() + ")",
+                        meta
+                );
+            }
+            int botNet = 0;
+            Set<String> botIds = new LinkedHashSet<>();
+            for (PokerTablePlayer seated : table.getPlayers()) {
+                if (BotService.isBot(seated)) {
+                    botIds.add(seated.getUserId().toString());
+                }
+            }
+            for (String pid : starts.keySet()) {
+                if (!humans.contains(pid)) {
+                    botIds.add(pid);
+                }
+            }
+            for (String botId : botIds) {
+                PlayerState live = state.player(botId);
+                if (live != null) {
+                    int start = starts.getOrDefault(botId, live.getChipStack());
+                    botNet += (live.getChipStack() - start);
+                }
+            }
+            if (departed != null) {
+                for (var left : departed) {
+                    if (!humans.contains(left.playerId())) {
+                        botNet += left.netChips();
+                    }
+                }
+            }
+            if (botNet > 0) {
+                walletService.credit(
+                        WalletService.PLATFORM_TREASURY,
+                        BigDecimal.valueOf(botNet),
+                        "BOT_HOUSE_WIN",
+                        "BOT_HOUSE_" + tableIdStr + "_" + handNumber,
+                        gameKey,
+                        "Bot net win (" + table.getVariant() + ")",
+                        meta
+                );
+            } else if (botNet < 0) {
+                walletService.debit(
+                        WalletService.PLATFORM_TREASURY,
+                        BigDecimal.valueOf(-botNet),
+                        "BOT_HOUSE_LOSS",
+                        "BOT_HOUSE_" + tableIdStr + "_" + handNumber,
+                        gameKey,
+                        "Bot net loss (" + table.getVariant() + ")",
+                        meta
+                );
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to settle treasury for table {} hand {}: {}", tableIdStr, handNumber, ex.getMessage());
         }
     }
 

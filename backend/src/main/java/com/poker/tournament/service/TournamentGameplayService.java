@@ -1,5 +1,6 @@
 package com.poker.tournament.service;
 
+import com.poker.config.InstanceProperties;
 import com.poker.config.TableProperties;
 import com.poker.dto.GameActionRequest;
 import com.poker.dto.TableDetailResponse;
@@ -76,10 +77,13 @@ public class TournamentGameplayService {
     private final TournamentBlindClockService blinds;
     private final TournamentEliminationService eliminations;
     private final TournamentTableBalanceService balance = new TournamentTableBalanceService();
+    private final InstanceProperties instanceProperties;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public TournamentGameplayService(MongoTemplate mongo, TournamentTransactions transactions,
                                      TournamentSeatingService seating, TableProperties properties, Clock clock,
-                                     TournamentBlindClockService blinds, TournamentEliminationService eliminations) {
+                                     TournamentBlindClockService blinds, TournamentEliminationService eliminations,
+                                     InstanceProperties instanceProperties) {
         this.mongo = mongo;
         this.transactions = transactions;
         this.seating = seating;
@@ -87,6 +91,13 @@ public class TournamentGameplayService {
         this.clock = clock;
         this.blinds = blinds;
         this.eliminations = eliminations;
+        this.instanceProperties = instanceProperties != null ? instanceProperties : new InstanceProperties();
+    }
+
+    public TournamentGameplayService(MongoTemplate mongo, TournamentTransactions transactions,
+                                     TournamentSeatingService seating, TableProperties properties, Clock clock,
+                                     TournamentBlindClockService blinds, TournamentEliminationService eliminations) {
+        this(mongo, transactions, seating, properties, clock, blinds, eliminations, new InstanceProperties());
     }
 
     public void tick() {
@@ -111,9 +122,13 @@ public class TournamentGameplayService {
         for (var event : mongo.find(transfers, Tournament.class)) {
             safely(event.getId(), this::advanceTransfers);
         }
-        var due = Query.query(Criteria.where("gameMode").is("TOURNAMENT").and("tournamentClosedAt").isNull().orOperator(
+        var dueCriteria = Criteria.where("gameMode").is("TOURNAMENT").and("tournamentClosedAt").isNull().orOperator(
                 Criteria.where("gameplay.phase").is(Phase.ACTIVE).and("gameplay.turnDeadline").lte(now),
-                Criteria.where("gameplay.phase").is(Phase.BETWEEN_HANDS).and("gameplay.nextHandAt").lte(now))).limit(64);
+                Criteria.where("gameplay.phase").is(Phase.BETWEEN_HANDS).and("gameplay.nextHandAt").lte(now));
+        if (!instanceProperties.isAllVariants()) {
+            dueCriteria = new Criteria().andOperator(dueCriteria, Criteria.where("variant").is(instanceProperties.getGameVariant()));
+        }
+        var due = Query.query(dueCriteria).limit(64);
         due.fields().include("id");
         for (var table : mongo.find(due, PokerTable.class)) {
             safely(table.getId(), this::advance);
@@ -534,6 +549,7 @@ public class TournamentGameplayService {
     private AssignedSeat assignedTable(MongoTemplate tx, UUID id, UUID userId) {
         var table = tx.findById(id, PokerTable.class);
         if (table == null || !table.isTournament() || table.getGameplay() == null || table.getTournamentClosedAt() != null) throw unavailable();
+        instanceProperties.assertSupportsVariant(table.getVariant());
         var tournament = tx.findById(table.getTournamentId(), Tournament.class);
         if (tournament == null || (tournament.getStatus() != TournamentStatus.RUNNING && tournament.getStatus() != TournamentStatus.PAUSED)
                 || tournament.getInitialization() == null || !tournament.getInitialization().preparedTableIds().contains(id)) throw unavailable();

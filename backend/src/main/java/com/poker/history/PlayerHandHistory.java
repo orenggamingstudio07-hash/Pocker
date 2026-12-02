@@ -45,6 +45,7 @@ public class PlayerHandHistory {
     private int wonAmount;
     private int netChips;
     private int potAmount;
+    private int rakeAmount;
     private List<String> playerHoleCards = List.of();
     private List<String> communityCards = List.of();
     private String handDescription;
@@ -132,6 +133,14 @@ public class PlayerHandHistory {
 
     public int getBigBlind() {
         return bigBlind;
+    }
+
+    public int getRakeAmount() {
+        return rakeAmount;
+    }
+
+    public void setRakeAmount(int rakeAmount) {
+        this.rakeAmount = rakeAmount;
     }
 
     public String getOutcome() {

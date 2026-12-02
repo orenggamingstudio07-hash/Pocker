@@ -14,7 +14,8 @@ public final class GameState {
                            int dealerSeat, int smallBlindSeat, int bigBlindSeat, int currentTurnSeat,
                            List<PlayerState.Snapshot> players, List<Card> communityCards, int currentBet,
                            int minimumRaise, int lastRaiseAmount, BettingRound bettingRound, List<GameEvent> events,
-                           List<Payout> payouts, List<ShowdownResult> showdown, List<SidePot> sidePots, String foldWinnerId) {
+                           List<Payout> payouts, List<ShowdownResult> showdown, List<SidePot> sidePots, String foldWinnerId,
+                           int rakeAmount) {
         public Snapshot {
             players = List.copyOf(players); communityCards = List.copyOf(communityCards); events = List.copyOf(events);
             payouts = List.copyOf(payouts); showdown = List.copyOf(showdown); sidePots = List.copyOf(sidePots);
@@ -23,7 +24,8 @@ public final class GameState {
     public Snapshot snapshot() {
         return new Snapshot(gameId, variant, tableConfig, status, handNumber, dealerSeat, smallBlindSeat, bigBlindSeat,
                 currentTurnSeat, seats.values().stream().map(PlayerState::snapshot).toList(), communityCards,
-                currentBet, minimumRaise, lastRaiseAmount, bettingRound, events, payouts, showdown, sidePots, foldWinnerId);
+                currentBet, minimumRaise, lastRaiseAmount, bettingRound, events, payouts, showdown, sidePots,
+                foldWinnerId, rakeAmount);
     }
     void restoreFrom(Snapshot s) {
         if (!gameId.equals(s.gameId()) || !variant.equals(s.variant()) || !tableConfig.equals(s.tableConfig())) throw new IllegalArgumentException("Snapshot belongs to another game.");
@@ -33,7 +35,8 @@ public final class GameState {
         communityCards.clear(); communityCards.addAll(s.communityCards()); currentBet = s.currentBet();
         minimumRaise = s.minimumRaise(); lastRaiseAmount = s.lastRaiseAmount(); bettingRound = s.bettingRound();
         events.clear(); events.addAll(s.events()); payouts.clear(); payouts.addAll(s.payouts());
-        showdown.clear(); showdown.addAll(s.showdown()); sidePots.clear(); sidePots.addAll(s.sidePots()); foldWinnerId = s.foldWinnerId();
+        showdown.clear(); showdown.addAll(s.showdown()); sidePots.clear(); sidePots.addAll(s.sidePots());
+        foldWinnerId = s.foldWinnerId(); rakeAmount = s.rakeAmount();
     }
 
     private final String gameId;
@@ -56,6 +59,7 @@ public final class GameState {
     private final List<ShowdownResult> showdown = new ArrayList<>();
     private final List<SidePot> sidePots = new ArrayList<>();
     private String foldWinnerId;
+    private int rakeAmount;
 
     public GameState(TableConfig tableConfig) {
         this(UUID.randomUUID().toString(), TexasHoldemVariant.NAME, tableConfig);
@@ -150,6 +154,10 @@ public final class GameState {
 
     public String getFoldWinnerId() {
         return foldWinnerId;
+    }
+
+    public int getRakeAmount() {
+        return rakeAmount;
     }
 
     public PlayerState playerAt(int seat) {
@@ -271,6 +279,11 @@ public final class GameState {
         showdown.clear();
         sidePots.clear();
         foldWinnerId = null;
+        rakeAmount = 0;
+    }
+
+    void setRakeAmount(int rakeAmount) {
+        this.rakeAmount = rakeAmount;
     }
 
     void setPayouts(List<Payout> values) {

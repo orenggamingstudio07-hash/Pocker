@@ -41,6 +41,10 @@ public class PokerTable extends BaseDocument {
 
     @Indexed
     private UUID createdById;
+    private String ownerInstanceId;
+    private String ownerToken;
+    private long ownerEpoch;
+    private Instant ownerLeaseUntil;
 
     private List<PokerTablePlayer> players = new ArrayList<>();
 
@@ -144,6 +148,14 @@ public class PokerTable extends BaseDocument {
     public UUID getTournamentId() { return tournamentId; }
     public Integer getTableNumber() { return tableNumber; }
     public Instant getPreparedAt() { return preparedAt; }
+    public String getOwnerInstanceId() { return ownerInstanceId; }
+    public void setOwnerInstanceId(String ownerInstanceId) { this.ownerInstanceId = ownerInstanceId; }
+    public String getOwnerToken() { return ownerToken; }
+    public void setOwnerToken(String ownerToken) { this.ownerToken = ownerToken; }
+    public long getOwnerEpoch() { return ownerEpoch; }
+    public void setOwnerEpoch(long ownerEpoch) { this.ownerEpoch = ownerEpoch; }
+    public Instant getOwnerLeaseUntil() { return ownerLeaseUntil; }
+    public void setOwnerLeaseUntil(Instant ownerLeaseUntil) { this.ownerLeaseUntil = ownerLeaseUntil; }
     public BlindLevel getInitialBlind() { return initialBlind; }
     public TournamentHand getGameplay() { return gameplay; }
     public Instant getTournamentClosedAt() { return tournamentClosedAt; }
