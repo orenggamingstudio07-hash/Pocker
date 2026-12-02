@@ -24,8 +24,9 @@ export async function getActiveTable(): Promise<TableDetail | null> {
   return (await http<TableDetail | undefined>('/api/tables/active')) ?? null
 }
 
-export function previewRoomByCode(code: string): Promise<RoomPreview> {
-  return http<RoomPreview>(`/api/tables/code/${encodeURIComponent(code)}`)
+export function previewRoomByCode(code: string, variant?: string): Promise<RoomPreview> {
+  const query = variant ? `?variant=${encodeURIComponent(variant)}` : ''
+  return http<RoomPreview>(`/api/tables/code/${encodeURIComponent(code)}${query}`)
 }
 
 export function getTable(tableId: string): Promise<TableDetail> {

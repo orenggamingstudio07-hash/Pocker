@@ -446,13 +446,14 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
     try {
       await ensureGuestSession()
       let preview: RoomPreview
+      const expectedVariant = lockedVariant ?? undefined
       try {
-        preview = await previewRoomByCode(code)
+        preview = await previewRoomByCode(code, expectedVariant)
       } catch (cause: unknown) {
         if (cause instanceof ApiRequestError && cause.status === 401 && !useAuthStore.getState().launch && !useAuthStore.getState().sessionBlocked) {
           useAuthStore.getState().logout()
           await ensureGuestSession()
-          preview = await previewRoomByCode(code)
+          preview = await previewRoomByCode(code, expectedVariant)
         } else {
           throw cause
         }
@@ -491,14 +492,17 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
     try {
       await ensureGuestSession()
       let table
+      const joinPayload = lockedVariant
+        ? { code: roomPreview.roomCode, variant: lockedVariant }
+        : { code: roomPreview.roomCode }
       try {
-        table = await joinTableByCode({ code: roomPreview.roomCode })
+        table = await joinTableByCode(joinPayload)
       } catch (cause: unknown) {
         // Stale/missing token on 2nd laptop — mint a fresh guest and retry once.
         if (cause instanceof ApiRequestError && cause.status === 401 && !useAuthStore.getState().launch && !useAuthStore.getState().sessionBlocked) {
           useAuthStore.getState().logout()
           await ensureGuestSession()
-          table = await joinTableByCode({ code: roomPreview.roomCode })
+          table = await joinTableByCode(joinPayload)
         } else {
           throw cause
         }

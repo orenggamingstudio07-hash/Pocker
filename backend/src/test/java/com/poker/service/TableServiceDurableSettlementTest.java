@@ -464,12 +464,17 @@ class TableServiceDurableSettlementTest {
         assertThrows(InvalidGameActionException.class, () ->
                 tableService.joinTable(room.id(), player2.getId(), new JoinTableRequest(null)));
 
-        RoomPreviewResponse preview = tableService.previewByRoomCode(room.roomCode());
+        assertThrows(InvalidGameActionException.class, () ->
+                tableService.previewByRoomCode(room.roomCode(), "OMAHA"));
+        assertThrows(InvalidGameActionException.class, () ->
+                tableService.joinByRoomCode(player2.getId(), room.roomCode(), "TEXAS_HOLDEM"));
+
+        RoomPreviewResponse preview = tableService.previewByRoomCode(room.roomCode(), "PINEAPPLE");
         assertEquals("PINEAPPLE", preview.variant());
         assertEquals(1, preview.playerCount());
         assertFalse(preview.handInProgress());
 
-        TableDetailResponse joined = tableService.joinByRoomCode(player2.getId(), room.roomCode());
+        TableDetailResponse joined = tableService.joinByRoomCode(player2.getId(), room.roomCode(), "PINEAPPLE");
         assertEquals(2, joined.players().size());
 
         TableDetailResponse afterCreatorLeave = tableService.leaveTable(room.id(), player1.getId());

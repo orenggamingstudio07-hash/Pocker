@@ -345,7 +345,11 @@ public class TableService {
     }
 
     public RoomPreviewResponse previewByRoomCode(String rawCode) {
-        PokerTable table = requirePrivateRoomByCode(rawCode);
+        return previewByRoomCode(rawCode, null);
+    }
+
+    public RoomPreviewResponse previewByRoomCode(String rawCode, String expectedVariant) {
+        PokerTable table = requirePrivateRoomByCode(rawCode, expectedVariant);
         synchronized (lockFor(table.getId())) {
             TexasHoldemEngine engine = engineFor(table);
             boolean handInProgress = engine.state().isHandInProgress()
@@ -368,7 +372,11 @@ public class TableService {
     }
 
     public TableDetailResponse joinByRoomCode(UUID userId, String rawCode) {
-        PokerTable table = requirePrivateRoomByCode(rawCode);
+        return joinByRoomCode(userId, rawCode, null);
+    }
+
+    public TableDetailResponse joinByRoomCode(UUID userId, String rawCode, String expectedVariant) {
+        PokerTable table = requirePrivateRoomByCode(rawCode, expectedVariant);
         String code = table.getRoomCode();
         if (table.getPlayers().size() >= table.getMaxPlayers()
                 && findSeated(table, userId).isEmpty()) {
@@ -380,7 +388,7 @@ public class TableService {
         return joinTableInternal(table.getId(), userId, new JoinTableRequest(null, null, code), true);
     }
 
-    private PokerTable requirePrivateRoomByCode(String rawCode) {
+    private PokerTable requirePrivateRoomByCode(String rawCode, String expectedVariant) {
         String code = normalizeRoomCode(rawCode);
         PokerTable table = tableRepository.findByRoomCodeIgnoreCase(code)
                 .orElseThrow(() -> new InvalidGameActionException("No room found for code " + code + "."));
@@ -391,6 +399,14 @@ public class TableService {
             throw new InvalidGameActionException("This room is no longer accepting players.");
         }
         instanceProperties.assertSupportsVariant(table.getVariant());
+        if (expectedVariant != null && !expectedVariant.isBlank()) {
+            String resolvedExpected = Variants.create(expectedVariant).getName();
+            if (!resolvedExpected.equalsIgnoreCase(table.getVariant())) {
+                throw new InvalidGameActionException(
+                        "Room code " + code + " belongs to " + table.getVariant() + ", not " + resolvedExpected + "."
+                );
+            }
+        }
         assertOwnerOrClaim(table);
         return table;
     }

@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -75,8 +76,11 @@ public class TableController {
 
     @GetMapping("/code/{code}")
     @Operation(summary = "Preview a private room by invite code without joining or debiting")
-    public RoomPreviewResponse previewByCode(@PathVariable String code) {
-        return tableService.previewByRoomCode(code);
+    public RoomPreviewResponse previewByCode(
+            @PathVariable String code,
+            @RequestParam(required = false) String variant
+    ) {
+        return tableService.previewByRoomCode(code, variant);
     }
 
     @GetMapping("/{id}")
@@ -94,7 +98,7 @@ public class TableController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody JoinByCodeRequest request
     ) {
-        return tableService.joinByRoomCode(userId(jwt), request.code());
+        return tableService.joinByRoomCode(userId(jwt), request.code(), request.variant());
     }
 
     @PostMapping("/{id}/join")

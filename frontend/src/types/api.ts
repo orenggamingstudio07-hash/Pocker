@@ -112,6 +112,7 @@ export type RoomPreview = {
 
 export type JoinByCodeRequest = {
   code: string
+  variant?: string
 }
 
 export type JoinTableRequest = {
