@@ -241,7 +241,10 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
     let cancelled = false
     void getActiveTable()
       .then((table) => {
-        if (!cancelled) setActiveTable(table ?? null)
+        if (!cancelled) {
+          const matchesApp = table && (!lockedVariant || table.variant === lockedVariant)
+          setActiveTable(matchesApp ? table : null)
+        }
       })
       .catch(() => {
         if (!cancelled) setActiveTable(null)
