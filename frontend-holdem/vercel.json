@@ -1,0 +1,8 @@
+{
+  "installCommand": "npm --prefix ../frontend ci && ln -sfn ../frontend/node_modules node_modules",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
