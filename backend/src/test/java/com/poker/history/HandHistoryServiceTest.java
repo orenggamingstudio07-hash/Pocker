@@ -272,6 +272,50 @@ class HandHistoryServiceTest {
         assertEquals(HttpStatus.BAD_REQUEST, badVariant.getStatus());
     }
 
+    @Test
+    void operatorLaunchResolvesOldHistoryAcrossSessions() {
+        PlayerHandHistoryRepository repo = mock(PlayerHandHistoryRepository.class);
+        com.poker.operations.OperatorSessionRepository sessionRepo = mock(com.poker.operations.OperatorSessionRepository.class);
+        String oldPlayerId = UUID.randomUUID().toString();
+        String newPlayerId = UUID.randomUUID().toString();
+        when(sessionRepo.resolvePlayerIds(newPlayerId)).thenReturn(List.of(newPlayerId, oldPlayerId));
+
+        PlayerHandHistory oldDoc = new PlayerHandHistory(
+                "t1_1_" + oldPlayerId,
+                oldPlayerId,
+                "t1",
+                "Draw Table",
+                "FIVE_CARD_DRAW",
+                1,
+                10,
+                20,
+                "WON",
+                100,
+                60,
+                120,
+                List.of("AS", "AD"),
+                List.of(),
+                "Pair of Aces",
+                "Pair of Aces",
+                List.of("Player9"),
+                2,
+                List.of(),
+                java.time.Instant.now()
+        );
+        when(repo.findByPlayerIdInAndVariantOrderByFinishedAtDesc(
+                org.mockito.ArgumentMatchers.eq(List.of(newPlayerId, oldPlayerId)),
+                org.mockito.ArgumentMatchers.eq("FIVE_CARD_DRAW"),
+                any()))
+                .thenReturn(List.of(oldDoc));
+
+        HandHistoryService service = new HandHistoryService(repo, sessionRepo);
+        HandHistoryDtos.HistoryPage page = service.getPlayerHistory(newPlayerId, "FIVE_CARD_DRAW", "ALL", 0, 20);
+        assertEquals(1, page.summary().totalHands());
+        assertEquals(1, page.rows().size());
+        assertEquals("t1", page.rows().get(0).tableId());
+        assertEquals("t1:1", page.rows().get(0).roundId());
+    }
+
     private static void assertFalseEmpty(List<String> cards) {
         assertTrue(cards != null && !cards.isEmpty(), "Expected player's own cards to be recorded");
     }

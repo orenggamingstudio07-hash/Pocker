@@ -10,12 +10,15 @@ import com.poker.game.engine.PlayerState;
 import com.poker.game.engine.ShowdownResult;
 import com.poker.game.model.Card;
 import com.poker.game.variants.Variants;
+import com.poker.operations.OperatorSessionRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -46,9 +49,16 @@ public class HandHistoryService {
     }
 
     private final PlayerHandHistoryRepository repository;
+    private final OperatorSessionRepository operatorSessions;
 
     public HandHistoryService(PlayerHandHistoryRepository repository) {
+        this(repository, null);
+    }
+
+    @Autowired
+    public HandHistoryService(PlayerHandHistoryRepository repository, OperatorSessionRepository operatorSessions) {
         this.repository = repository;
+        this.operatorSessions = operatorSessions;
     }
 
     public void recordMidHandLeave(PokerTable table, int handNumber, DepartedParticipant departed, boolean isHuman) {
@@ -239,9 +249,20 @@ public class HandHistoryService {
         int safeSize = Math.max(1, Math.min(MAX_PAGE_SIZE, size));
 
         PageRequest scan = PageRequest.of(0, HISTORY_SCAN_LIMIT);
-        List<PlayerHandHistory> scoped = "ALL".equals(variant)
-                ? repository.findByPlayerIdOrderByFinishedAtDesc(playerId, scan)
-                : repository.findByPlayerIdAndVariantOrderByFinishedAtDesc(playerId, variant, scan);
+        Collection<String> resolved = operatorSessions != null
+                ? operatorSessions.resolvePlayerIds(playerId)
+                : List.of();
+        Collection<String> playerIds = (resolved == null || resolved.isEmpty()) ? List.of(playerId) : resolved;
+        List<PlayerHandHistory> scoped;
+        if (playerIds.size() <= 1) {
+            scoped = "ALL".equals(variant)
+                    ? repository.findByPlayerIdOrderByFinishedAtDesc(playerId, scan)
+                    : repository.findByPlayerIdAndVariantOrderByFinishedAtDesc(playerId, variant, scan);
+        } else {
+            scoped = "ALL".equals(variant)
+                    ? repository.findByPlayerIdInOrderByFinishedAtDesc(playerIds, scan)
+                    : repository.findByPlayerIdInAndVariantOrderByFinishedAtDesc(playerIds, variant, scan);
+        }
 
         long totalHands = scoped.size();
         long handsWon = 0;

@@ -171,8 +171,16 @@ public class WalletService {
 
     public List<WalletTransaction> getTransactions(String playerId) {
         getOrCreateWallet(playerId);
-        return transactionRepository.findByPlayerIdOrderByCreatedAtDesc(
-                playerId,
+        var resolved = operatorSessions != null ? operatorSessions.resolvePlayerIds(playerId) : List.<String>of();
+        java.util.Collection<String> playerIds = (resolved == null || resolved.isEmpty()) ? List.of(playerId) : resolved;
+        if (playerIds.size() <= 1) {
+            return transactionRepository.findByPlayerIdOrderByCreatedAtDesc(
+                    playerId,
+                    PageRequest.of(0, TRANSACTION_HISTORY_LIMIT)
+            );
+        }
+        return transactionRepository.findByPlayerIdInOrderByCreatedAtDesc(
+                playerIds,
                 PageRequest.of(0, TRANSACTION_HISTORY_LIMIT)
         );
     }
