@@ -1,6 +1,7 @@
 package com.poker.history;
 
 import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.PersistenceCreator;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.index.Indexed;
@@ -35,6 +36,7 @@ public class PlayerHandHistory {
     @Indexed
     private String playerId;
     private String tableId;
+    private String roundId;
     private String tableName;
     @Indexed
     private String variant;
@@ -56,6 +58,7 @@ public class PlayerHandHistory {
     @Indexed
     private Instant finishedAt;
 
+    @PersistenceCreator
     public PlayerHandHistory() {
     }
 
@@ -113,6 +116,14 @@ public class PlayerHandHistory {
 
     public String getTableId() {
         return tableId;
+    }
+
+    public String getRoundId() {
+        return roundId;
+    }
+
+    public void setRoundId(String roundId) {
+        this.roundId = roundId;
     }
 
     public String getTableName() {

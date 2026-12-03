@@ -16,6 +16,7 @@ export type HandParticipant = {
 export type HandHistoryItem = {
   id: string
   tableId: string
+  roundId?: string
   tableName: string
   variant: string
   handNumber: number

@@ -18,6 +18,7 @@ export type WalletBalance = {
 export type WalletTransaction = {
   id: string
   idempotencyKey: string
+  gameId?: string | null
   transactionType: string
   amount: number
   balanceBefore: number

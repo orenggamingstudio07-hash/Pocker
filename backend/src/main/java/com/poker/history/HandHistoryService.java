@@ -88,6 +88,7 @@ public class HandHistoryService {
                 List.of(self),
                 Instant.now()
         );
+        doc.setRoundId(roundId(tableId, handNumber));
         repository.save(doc);
     }
 
@@ -220,6 +221,7 @@ public class HandHistoryService {
                     now
             );
             doc.setRakeAmount(rakeAmount);
+            doc.setRoundId(roundId(tableId, handNumber));
             repository.save(doc);
         }
     }
@@ -367,9 +369,13 @@ public class HandHistoryService {
                         p.holeCards()
                 ))
                 .toList();
+        String resolvedRoundId = (row.getRoundId() != null && !row.getRoundId().isBlank())
+                ? row.getRoundId()
+                : roundId(row.getTableId(), row.getHandNumber());
         return new HandHistoryDtos.HandItem(
                 row.getId(),
                 row.getTableId(),
+                resolvedRoundId,
                 row.getTableName(),
                 row.getVariant(),
                 row.getHandNumber(),
@@ -392,6 +398,10 @@ public class HandHistoryService {
 
     private static String historyId(String tableId, int handNumber, String playerId) {
         return tableId + "_" + handNumber + "_" + playerId;
+    }
+
+    private static String roundId(String tableId, int handNumber) {
+        return tableId + ":" + handNumber;
     }
 
     private record HandRecord(

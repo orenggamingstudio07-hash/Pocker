@@ -33,6 +33,7 @@ public final class HandHistoryDtos {
     public record HandItem(
             String id,
             String tableId,
+            String roundId,
             String tableName,
             String variant,
             int handNumber,
