@@ -358,7 +358,8 @@ public class HandHistoryService {
     }
 
     private static HandHistoryDtos.HandItem toItem(PlayerHandHistory row) {
-        List<HandHistoryDtos.ParticipantItem> participants = row.getParticipants().stream()
+        List<PlayerHandHistory.Participant> rawParticipants = row.getParticipants() != null ? row.getParticipants() : List.of();
+        List<HandHistoryDtos.ParticipantItem> participants = rawParticipants.stream()
                 .map(p -> new HandHistoryDtos.ParticipantItem(
                         p.playerId(),
                         p.username(),
@@ -366,15 +367,16 @@ public class HandHistoryService {
                         p.wonAmount(),
                         p.netChips(),
                         p.handDescription(),
-                        p.holeCards()
+                        p.holeCards() != null ? p.holeCards() : List.of()
                 ))
                 .toList();
+        String safeTableId = row.getTableId() != null && !row.getTableId().isBlank() ? row.getTableId() : "";
         String resolvedRoundId = (row.getRoundId() != null && !row.getRoundId().isBlank())
                 ? row.getRoundId()
-                : roundId(row.getTableId(), row.getHandNumber());
+                : (!safeTableId.isBlank() ? roundId(safeTableId, row.getHandNumber()) : row.getId());
         return new HandHistoryDtos.HandItem(
                 row.getId(),
-                row.getTableId(),
+                safeTableId,
                 resolvedRoundId,
                 row.getTableName(),
                 row.getVariant(),
@@ -385,11 +387,11 @@ public class HandHistoryService {
                 row.getWonAmount(),
                 row.getNetChips(),
                 row.getPotAmount(),
-                row.getPlayerHoleCards(),
-                row.getCommunityCards(),
+                row.getPlayerHoleCards() != null ? row.getPlayerHoleCards() : List.of(),
+                row.getCommunityCards() != null ? row.getCommunityCards() : List.of(),
                 row.getHandDescription(),
                 row.getYourHandDescription(),
-                row.getWinnerNames(),
+                row.getWinnerNames() != null ? row.getWinnerNames() : List.of(),
                 row.getPlayerCount(),
                 participants,
                 row.getFinishedAt()

@@ -475,7 +475,10 @@ export function HistoryPage() {
               <div className="history-list" aria-label="Completed hands">
                 {historyData.rows.map((item) => {
                   const isOpen = expandedId === item.id
-                  const resolvedRoundId = item.roundId || `${item.tableId}:${item.handNumber}`
+                  const safeTableId = item.tableId || ''
+                  const resolvedRoundId = item.roundId || (safeTableId ? `${safeTableId}:${item.handNumber}` : item.id)
+                  const shortTableId = safeTableId ? safeTableId.slice(0, 8).toUpperCase() : '—'
+                  const shortRoundId = resolvedRoundId ? `${resolvedRoundId.slice(0, 8).toUpperCase()}:${item.handNumber}` : `#${item.handNumber}`
                   return (
                     <article key={item.id} className="history-card">
                       <button
@@ -496,11 +499,11 @@ export function HistoryPage() {
                             <span style={{ fontSize: 12, color: '#94a3b8' }}>
                               Hand #{item.handNumber} · Blinds {formatChipCount(item.smallBlind)}/{formatChipCount(item.bigBlind)} · {item.playerCount}P
                             </span>
-                            <span style={{ fontSize: 11, color: '#cbd5e1', fontFamily: 'monospace' }} title={`Table ID: ${item.tableId}`}>
-                              Table: {item.tableId.slice(0, 8).toUpperCase()}
+                            <span style={{ fontSize: 11, color: '#cbd5e1', fontFamily: 'monospace' }} title={`Table ID: ${safeTableId || 'N/A'}`}>
+                              Table: {shortTableId}
                             </span>
                             <span style={{ fontSize: 11, color: '#fbbf24', fontFamily: 'monospace' }} title={`Round ID: ${resolvedRoundId}`}>
-                              Round: {resolvedRoundId.slice(0, 8).toUpperCase()}:{item.handNumber}
+                              Round: {shortRoundId}
                             </span>
                           </div>
 
@@ -539,7 +542,7 @@ export function HistoryPage() {
                           <div className="history-participants-title" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between' }}>
                             <span>Table Breakdown · Total Pot 🪙{formatChipCount(item.potAmount)}</span>
                             <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace' }}>
-                              Table ID: {item.tableId} · Round ID: {resolvedRoundId}
+                              Table ID: {safeTableId || '—'} · Round ID: {resolvedRoundId}
                             </span>
                           </div>
                           {item.participants.map((p) => (
