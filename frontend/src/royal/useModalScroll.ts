@@ -8,7 +8,9 @@ export function useModalScroll() {
 
   const scrollBy = useCallback(
     (target: HTMLElement, dx: number, dy: number) => {
-      const delta = simulatedLandscape ? (isFlipped ? -dx : dx) : dy
+      // #root rotated 90deg CW: physical +X maps to rotated -Y (swiping toward physical right scrolls down).
+      // #root rotated 270deg CW: physical -X maps to rotated -Y.
+      const delta = simulatedLandscape ? (isFlipped ? dx : -dx) : dy
       if (delta !== 0 && target.scrollHeight > target.clientHeight) {
         target.scrollTop += delta
         return true

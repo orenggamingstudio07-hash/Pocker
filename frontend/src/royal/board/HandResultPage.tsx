@@ -95,17 +95,18 @@ export function HandResultPage({
   const rows = state.players
     .map((player) => {
       const won = winners.has(player.playerId)
+      const payout = payoutAmount(state.payouts, player.playerId)
       const shown = showdownFor(player.playerId, state.showdown)
       const start = startStacks?.[player.playerId]
-      const net = start !== undefined ? player.chipStack - start : won ? payoutAmount(state.payouts, player.playerId) : null
+      const net = start !== undefined ? player.chipStack - start : won ? payout : null
       const isMe = player.playerId === viewerId
       const cards = (shown?.holeCards?.length ? shown.holeCards : isMe ? player.holeCards : []).filter(
         (code) => code && code !== 'HIDDEN',
       )
       const photo = isMe ? photoForCharacter(avatarId) : getAvatarForPlayer(nameOf(player.playerId, player.username)).photo
-      return { player, won, shown, net, isMe, cards, photo }
+      return { player, won, payout, shown, net, isMe, cards, photo }
     })
-    .sort((a, b) => Number(b.won) - Number(a.won) || Number(!b.player.folded) - Number(!a.player.folded) || Number(b.isMe) - Number(a.isMe) || (b.net ?? 0) - (a.net ?? 0))
+    .sort((a, b) => Number(b.won) - Number(a.won) || Number(b.isMe) - Number(a.isMe) || Number(!b.player.folded) - Number(!a.player.folded) || (b.net ?? 0) - (a.net ?? 0))
 
   const contenders = rows.filter((row) => !row.player.folded || row.won || row.isMe || row.cards.length > 0)
   const foldedOthers = rows.filter((row) => row.player.folded && !row.won && !row.isMe && row.cards.length === 0)
@@ -143,15 +144,7 @@ export function HandResultPage({
   const hasFlop = boardCards.length >= 3
 
   return (
-    <div
-      className={`hr-screen cr-theme--${theme}`}
-      role="region"
-      aria-label="Hand Result Page"
-      onWheel={scroll.onWheel}
-      onTouchStart={scroll.onTouchStart}
-      onTouchMove={scroll.onTouchMove}
-      onTouchEnd={scroll.onTouchEnd}
-    >
+    <div className={`hr-screen cr-theme--${theme}`} role="region" aria-label="Hand Result Page">
       <header className="hr-topbar">
         <div className="hr-topbar-left">
           <button
@@ -182,7 +175,13 @@ export function HandResultPage({
         </div>
       </header>
 
-      <main className="hr-content">
+      <main
+        className="hr-content"
+        onWheel={scroll.onWheel}
+        onTouchStart={scroll.onTouchStart}
+        onTouchMove={scroll.onTouchMove}
+        onTouchEnd={scroll.onTouchEnd}
+      >
         <section className="hr-hero-card">
           <div className="hr-hero-top">
             <span className={`hr-outcome-badge${viewerWon ? ' is-win' : ''}`}>
@@ -265,7 +264,7 @@ export function HandResultPage({
                 <span className="hr-kpi-label">Winning Hand</span>
                 <strong className="hr-kpi-value is-accent">{leadShowdown?.description ?? 'Uncontested'}</strong>
                 <span className="hr-kpi-note">
-                  {leadWinner ? `${nameOf(leadWinner.playerId, leadWinner.username)} · +🪙${formatChipCount(payoutAmount(state.payouts, leadWinner.playerId))}` : 'Hand finished'}
+                  {leadWinner ? `${nameOf(leadWinner.playerId, leadWinner.username)} · Pot Won 🪙${formatChipCount(payoutAmount(state.payouts, leadWinner.playerId))}` : 'Hand finished'}
                 </span>
               </div>
 
@@ -332,7 +331,7 @@ export function HandResultPage({
                           {row.isMe && <span className="hr-you-tag">YOU</span>}
                           {row.won && (
                             <span className="hr-win-tag">
-                              <Crown size={10} /> {split ? 'SPLIT' : 'WINNER'}
+                              <Crown size={10} /> {(row.net ?? 0) < 0 ? 'SIDE POT' : split ? 'SPLIT' : 'WINNER'}
                             </span>
                           )}
                         </div>
@@ -340,7 +339,12 @@ export function HandResultPage({
                           {row.won ? (
                             <>
                               <CheckCircle2 size={12} />
-                              <span>{row.shown ? row.shown.description : 'Won uncontested'}</span>
+                              <span>
+                                {row.shown ? row.shown.description : 'Won uncontested'}
+                                {row.payout > 0 && row.net !== null && row.payout !== row.net
+                                  ? ` · Won 🪙${formatChipCount(row.payout)} from pot`
+                                  : ''}
+                              </span>
                             </>
                           ) : row.player.folded ? (
                             <>
@@ -358,7 +362,7 @@ export function HandResultPage({
                     </div>
 
                     <div className="hr-player-finances">
-                      <span className={`hr-delta${row.won ? ' is-win' : (row.net ?? 0) < 0 ? ' is-loss' : ''}`}>
+                      <span className={`hr-delta${(row.net ?? 0) > 0 ? ' is-win' : (row.net ?? 0) < 0 ? ' is-loss' : ''}`}>
                         {row.net === null ? '—' : signed(row.net)}
                       </span>
                       <span className="hr-stack">Stack 🪙{formatChipCount(row.player.chipStack)}</span>
@@ -414,31 +418,31 @@ export function HandResultPage({
             </div>
           )}
         </section>
-
-        <footer className="hr-footer">
-          <button type="button" className="hr-footer-leave" disabled={busy} onClick={onLeave}>
-            <LogOut size={15} />
-            <span>{tournament ? 'Tournament Lobby' : privateRoom ? 'Exit Room' : 'Leave Table'}</span>
-          </button>
-          <button
-            type="button"
-            className="cr-btn-play hr-footer-continue"
-            onClick={() => {
-              soundEngine.play('click')
-              onContinue()
-            }}
-          >
-            <RotateCcw size={16} />
-            <span>
-              {privateRoom
-                ? 'Back to Room Lobby'
-                : secondsLeft === null
-                  ? 'Back to Table'
-                  : `Back to Table (${secondsLeft}s)`}
-            </span>
-          </button>
-        </footer>
       </main>
+
+      <footer className="hr-footer">
+        <button type="button" className="hr-footer-leave" disabled={busy} onClick={onLeave}>
+          <LogOut size={15} />
+          <span>{tournament ? 'Tournament Lobby' : privateRoom ? 'Exit Room' : 'Leave Table'}</span>
+        </button>
+        <button
+          type="button"
+          className="cr-btn-play hr-footer-continue"
+          onClick={() => {
+            soundEngine.play('click')
+            onContinue()
+          }}
+        >
+          <RotateCcw size={16} />
+          <span>
+            {privateRoom
+              ? 'Back to Room Lobby'
+              : secondsLeft === null
+                ? 'Back to Table'
+                : `Back to Table (${secondsLeft}s)`}
+          </span>
+        </button>
+      </footer>
     </div>
   )
 }
