@@ -9133,82 +9133,145 @@ body.mobile-landscape-play .stake-nav--mobile {
 
 body.simulated-landscape .opponent-seat-pod.pos-top-center,
 body.simulated-landscape .opponent-seat-pod.pos-top {
-  top: 18%;
+  top: 17%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-top-left {
-  top: 22.5%;
-  left: 29.5%;
-  transform: translate(-50%, -50%);
+  top: 20%;
+  left: 25%;
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-top-right {
-  top: 22.5%;
-  left: 70.5%;
+  top: 20%;
+  left: 75%;
   right: auto;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-left {
-  top: 50%;
-  left: 14.5%;
-  transform: translate(-50%, -50%);
+  top: 49%;
+  left: 11.5%;
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-right {
-  top: 46%;
-  left: 85.5%;
+  top: 49%;
+  left: 88.5%;
   right: auto;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-left {
-  top: 71.5%;
-  left: 19.5%;
-  transform: translate(-50%, -50%);
+  top: 74%;
+  left: 17.5%;
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-right {
-  top: 70.5%;
-  left: 80.5%;
+  top: 74%;
+  left: 82.5%;
   right: auto;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) scale(0.76);
 }
 
 body.simulated-landscape .opponent-waiting-pod {
   top: 42%;
+  transform: translate(-50%, -50%) scale(0.78);
+}
+
+body.simulated-landscape .dealer-puck {
+  top: 4px;
+  transform: translateX(-50%) scale(0.72);
+  transform-origin: top center;
 }
 
 body.simulated-landscape .table-center-wrap {
-  top: 54%;
+  top: 52%;
   margin: 0;
   padding: 0;
+  transform: translate(-50%, -50%) scale(0.84);
 }
 
 body.simulated-landscape {
-  --card-w: clamp(26px, 6vmin, 48px);
-  --card-h: clamp(38px, 8.5vmin, 68px);
-  --card-overlap: clamp(-18px, -2.8vmin, -12px);
-  --header-h: 36px;
-  --actions-h: clamp(48px, 16vh, 80px);
+  --card-w: clamp(24px, 5.2dvw, 40px);
+  --card-h: clamp(34px, 7.4dvw, 56px);
+  --card-overlap: clamp(-14px, -2dvw, -8px);
+  --hand-card-w: clamp(30px, 6.2dvw, 44px);
+  --hand-card-h: clamp(42px, 8.6dvw, 62px);
+  --header-h: 32px;
+  --actions-h: clamp(42px, 13dvw, 56px);
   --frame-pad: 4px;
+}
+
+body.simulated-landscape .game-frame {
+  padding: 2px 4px 4px;
+}
+
+body.simulated-landscape .board-hud {
+  top: 4px;
+  left: 6px;
+  right: 6px;
+  gap: 4px;
+}
+
+body.simulated-landscape .board-info-plate {
+  padding: 4px 8px;
+  max-width: min(300px, 56%);
+}
+
+body.simulated-landscape .board-info-variant,
+body.simulated-landscape .board-info-pot {
+  font-size: 10px;
+}
+
+body.simulated-landscape .board-hud-wallet {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+
+body.simulated-landscape .board-hud-menu,
+body.simulated-landscape .board-hud-flip-btn,
+body.simulated-landscape .board-hud-right .btn-secondary {
+  width: 28px;
+  height: 28px;
+}
+
+body.simulated-landscape .table-player-station {
+  max-height: 44%;
+}
+
+body.simulated-landscape .player-hand {
+  padding-bottom: 2px;
+  transform: translateY(2px);
+}
+
+body.simulated-landscape .royal-hero-group .hand-group-label {
+  display: none;
 }
 
 body.simulated-landscape .bottom-control-bar {
   grid-template-columns: auto minmax(0, 1fr) auto;
-  column-gap: clamp(4px, 0.9cqw, 10px);
-  padding: 5px 10px;
+  column-gap: clamp(4px, 0.9cqw, 8px);
+  padding: 4px 8px;
 }
 
 body.simulated-landscape .bcb-tool {
   padding: 4px 6px;
-  font-size: clamp(9.5px, 1.3cqw, 11.5px);
+  font-size: 10px;
 }
 
 body.simulated-landscape .bcb-action {
-  min-height: clamp(28px, 6cqh, 36px);
-  padding: 0 clamp(7px, 1.2cqw, 14px);
-  font-size: clamp(10px, 1.4cqw, 12px);
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 10.5px;
+}
+
+body.simulated-landscape .action-bar-coach {
+  display: none;
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
