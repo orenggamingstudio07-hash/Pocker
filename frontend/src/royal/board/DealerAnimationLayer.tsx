@@ -7,20 +7,20 @@ type DealerAnimationLayerProps = {
   impulseRef?: RefObject<DealImpulse>
 }
 
-const SRC_URL = '/royal-table-bg.jpg'
-const BOX_X = 568
-const BOX_Y = 18
+const SRC_URL = '/royal-dealer-hd.jpg'
 const BOX_W = 240
 const BOX_H = 306
 const DISPLAY_SCALE = 2
+const HD_W = BOX_W * DISPLAY_SCALE
+const HD_H = BOX_H * DISPLAY_SCALE
 
-// Local coordinates within the (BOX_X, BOX_Y) 240x306 crop box
-const L_EYE_U = 107.2
-const L_EYE_V = 65.0
-const R_EYE_U = 134.8
-const R_EYE_V = 64.6
-const EYE_RX = 5.4
-const EYE_RY = 3.0
+// Local coordinates within the logical 240x306 space (sampled against 480x612 HD portrait)
+const L_EYE_U = 103.5
+const L_EYE_V = 63.6
+const R_EYE_U = 136.6
+const R_EYE_V = 63.7
+const EYE_RX = 5.7
+const EYE_RY = 3.1
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value
@@ -44,8 +44,8 @@ function sampleBilinearRgb(
   u: number,
   v: number,
 ): [number, number, number] {
-  const cu = clamp(u, 0, BOX_W - 1.001)
-  const cv = clamp(v, 0, BOX_H - 1.001)
+  const cu = clamp(u * DISPLAY_SCALE, 0, HD_W - 1.001)
+  const cv = clamp(v * DISPLAY_SCALE, 0, HD_H - 1.001)
   const x0 = cu | 0
   const y0 = cv | 0
   const fx = cu - x0
@@ -55,9 +55,9 @@ function sampleBilinearRgb(
   const w01 = (1 - fx) * fy
   const w11 = fx * fy
 
-  const i00 = (y0 * BOX_W + x0) * 4
+  const i00 = (y0 * HD_W + x0) * 4
   const i10 = i00 + 4
-  const i01 = i00 + BOX_W * 4
+  const i01 = i00 + HD_W * 4
   const i11 = i01 + 4
 
   return [
@@ -179,16 +179,17 @@ export function DealerAnimationLayer({ dealing, gaze, impulseRef }: DealerAnimat
       if (cancelled) return
 
       const workCanvas = document.createElement('canvas')
-      workCanvas.width = BOX_W
-      workCanvas.height = BOX_H
+      workCanvas.width = HD_W
+      workCanvas.height = HD_H
       const workCtx = workCanvas.getContext('2d')
       if (!workCtx) return
 
-      workCtx.drawImage(img, BOX_X, BOX_Y, BOX_W, BOX_H, 0, 0, BOX_W, BOX_H)
-      const baseData = workCtx.getImageData(0, 0, BOX_W, BOX_H)
+      workCtx.drawImage(img, 0, 0, HD_W, HD_H)
+      const baseData = workCtx.getImageData(0, 0, HD_W, HD_H)
       const src = new Uint8ClampedArray(baseData.data)
-      const frameImage = workCtx.createImageData(BOX_W, BOX_H)
+      const frameImage = workCtx.createImageData(HD_W, HD_H)
       const dst = frameImage.data
+      dst.set(src)
 
       const drawDiamondGlint = (x: number, y: number, radius: number, alpha: number) => {
         if (alpha <= 0.01) return
@@ -227,13 +228,15 @@ export function DealerAnimationLayer({ dealing, gaze, impulseRef }: DealerAnimat
         const flickTy = (pose.rightHandTy - pose.leftHandTy) * 0.75
         const leftTy = pose.leftHandTy * 0.55
 
-        for (let v = 0; v < BOX_H; v++) {
+        for (let py = 12; py < 592; py++) {
+          const v = py * 0.5
           const woodSafeY = smoothMask(v, 228, 242)
           const stripeBand = smoothMask(v, 259, 264) * (1 - smoothMask(v, 272, 277))
           const armHorizonFade = smoothMask(v, 218, 238)
 
-          for (let u = 0; u < BOX_W; u++) {
-            const outIdx = (v * BOX_W + u) * 4
+          for (let px = 72; px < 408; px++) {
+            const u = px * 0.5
+            const outIdx = (py * HD_W + px) * 4
             let srcU = u
             let srcV = v
 
@@ -345,17 +348,15 @@ export function DealerAnimationLayer({ dealing, gaze, impulseRef }: DealerAnimat
 
         workCtx.putImageData(frameImage, 0, 0)
 
-        // Composite upscaled 2x rig frame
+        // Composite 1:1 480x612 HD rig frame
         ctx.clearRect(0, 0, canvas.width, canvas.height)
-        ctx.imageSmoothingEnabled = true
-        ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(workCanvas, 0, 0, BOX_W * DISPLAY_SCALE, BOX_H * DISPLAY_SCALE)
+        ctx.drawImage(workCanvas, 0, 0)
 
         // Subtle diamond pendant & earring shimmer
         ctx.save()
         ctx.globalCompositeOperation = 'lighter'
-        drawDiamondGlint(120 * DISPLAY_SCALE, 146 * DISPLAY_SCALE, 9, 0.08 + pose.shimmer * 0.12)
-        drawDiamondGlint(145 * DISPLAY_SCALE, 81 * DISPLAY_SCALE, 6, 0.06 + (1 - pose.shimmer) * 0.1)
+        drawDiamondGlint(240, 294, 10, 0.08 + pose.shimmer * 0.12)
+        drawDiamondGlint(296, 160, 7, 0.06 + (1 - pose.shimmer) * 0.1)
         ctx.restore()
       }
 
