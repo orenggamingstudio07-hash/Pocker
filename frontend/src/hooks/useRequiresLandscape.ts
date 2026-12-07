@@ -102,19 +102,16 @@ export function useRequiresLandscape(enabled: boolean) {
 
     const currentlyPortrait = isPortrait()
 
-    if (!currentlyPortrait) {
+    if (!currentlyPortrait || !compact) {
       setSimulatedLandscape(false)
       setNeedsRotate(false)
       return
     }
 
-    if (simulatedLandscape) {
-      setNeedsRotate(false)
-      return
-    }
-
-    setNeedsRotate(Boolean(compact))
-  }, [enabled, simulatedLandscape])
+    // Directly rotate mobile portrait viewposts into simulated landscape without showing a rotate blocker
+    setSimulatedLandscape(true)
+    setNeedsRotate(false)
+  }, [enabled])
 
   useEffect(() => {
     recompute()
