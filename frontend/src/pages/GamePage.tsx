@@ -42,7 +42,7 @@ import { apiErrorMessage } from '@/utils/apiError'
 import { formatChipCount } from '@/utils/cards'
 import { hasHandResult, showdownFor, winnerIds } from '@/utils/results'
 import { displaySeatName, seatNameMap } from '@/utils/seats'
-import { exitOperatorGame, formatWalletAmount } from '@/utils/operatorLaunch'
+import { formatWalletAmount } from '@/utils/operatorLaunch'
 
 /** Matches the server's RESULT_HOLD_MS (17s = 2s winner chip-flight/reveal + 15s countdown). */
 const RESULT_COUNTDOWN_SECONDS = 17
@@ -553,7 +553,6 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     soundEngine.play('click')
     stopAllSounds()
     if (tournament) {
-      if (launch) { exitOperatorGame(launch.closeUrl); return }
       navigate(paths.tournaments, { replace: true })
       return
     }
@@ -575,8 +574,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     setCurrentTable(null)
     resetGame()
     setBusy(false)
-    if (launch) exitOperatorGame(launch.closeUrl)
-    else navigate(paths.home, { replace: true })
+    navigate(paths.home, { replace: true })
   }
 
   async function onStartPrivateRoom() {
