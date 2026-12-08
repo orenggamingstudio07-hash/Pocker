@@ -1408,6 +1408,34 @@
     top: 16%;
   }
 
+  /* Compact, non-overlapping showdown cards on mobile */
+  .royal-showdown-cards {
+    gap: 0;
+    --card-w: 20px;
+    --card-h: 28px;
+  }
+
+  .royal-showdown-cards .rummy-card + .rummy-card {
+    margin-left: -6px;
+  }
+
+  .opponent-seat-pod.pos-top-left .royal-showdown-cards,
+  .opponent-seat-pod.pos-top-right .royal-showdown-cards {
+    top: calc(100% + 4px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  .opponent-seat-pod.pos-left .royal-showdown-cards,
+  .opponent-seat-pod.pos-right .royal-showdown-cards {
+    top: 52%;
+  }
+
+  .royal-hero-hand {
+    margin-bottom: 6px;
+  }
+
   .opponent-seat-pod.pos-left .seat-bet-chips {
     left: calc(100% + 48px);
     top: 72%;

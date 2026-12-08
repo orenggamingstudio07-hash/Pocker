@@ -9116,13 +9116,13 @@ body.mobile-landscape-play .stake-nav--mobile {
   }
 
   .opponent-seat-pod.pos-bottom-left {
-    top: 65%;
+    top: 62%;
     left: 11.5%;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-bottom-right {
-    top: 65%;
+    top: 62%;
     left: 88.5%;
     right: auto;
     transform: translate(-50%, -50%) scale(0.8);
@@ -9173,13 +9173,13 @@ body.simulated-landscape .opponent-seat-pod.pos-right {
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-left {
-  top: 65%;
+  top: 62%;
   left: 11.5%;
   transform: translate(-50%, -50%) scale(0.74);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-right {
-  top: 65%;
+  top: 62%;
   left: 88.5%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.74);
