@@ -1502,7 +1502,13 @@
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 52%;
+  top: 50%;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .royal-board__streets {
+  --card-w: clamp(36px, min(5.4cqw, 11.4cqh), 46px);
+  --card-h: calc(var(--card-w) * 1.4);
+  gap: clamp(6px, 1cqw, 12px);
 }
 
 /* 4K / HiDPI mobile clarity: crisp surfaces without software blur degradation */

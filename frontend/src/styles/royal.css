@@ -9199,10 +9199,10 @@ body.simulated-landscape .dealer-puck {
 }
 
 body.simulated-landscape .table-center-wrap {
-  top: 41%;
+  top: 50%;
   margin: 0;
   padding: 0;
-  transform: translate(-50%, -50%) scale(0.84);
+  transform: translate(-50%, -50%) scale(0.92);
 }
 
 body.simulated-landscape {
