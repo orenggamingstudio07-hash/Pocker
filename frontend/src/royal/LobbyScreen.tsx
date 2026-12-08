@@ -958,6 +958,22 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
               </div>
             </div>
           )}
+
+          {(currentPage === 'SELECT_VARIANT' || currentPage === 'INTRO') && !isMatchmaking && (
+            <button
+              type="button"
+              className="cr-avatar-fab"
+              onClick={() => {
+                soundEngine.play('click')
+                setCharacterOpen(true)
+              }}
+              title="Choose character"
+              aria-label="Choose character"
+            >
+              <img src={photoForCharacter(avatarId)} alt="Character" draggable={false} />
+              <span>Choose character</span>
+            </button>
+          )}
         </main>
 
         {joinOpen && (
@@ -1215,22 +1231,6 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
               </button>
             </div>
           </div>
-        )}
-
-        {(currentPage === 'SELECT_VARIANT' || currentPage === 'INTRO') && !isMatchmaking && (
-          <button
-            type="button"
-            className="cr-avatar-fab"
-            onClick={() => {
-              soundEngine.play('click')
-              setCharacterOpen(true)
-            }}
-            title="Choose character"
-            aria-label="Choose character"
-          >
-            <img src={photoForCharacter(avatarId)} alt="Character" draggable={false} />
-            <span>Choose character</span>
-          </button>
         )}
 
         {characterOpen && (

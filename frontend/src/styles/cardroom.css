@@ -822,7 +822,7 @@
   }
 
   .cr-main {
-    padding: 10px 12px max(88px, calc(env(safe-area-inset-bottom) + 74px));
+    padding: 10px 12px max(22px, calc(env(safe-area-inset-bottom) + 14px));
   }
   .cr-lobby {
     gap: 10px;
@@ -844,11 +844,22 @@
   .cr-hero-title {
     font-size: clamp(20px, 6vw, 26px);
   }
-  .cr-tournaments-btn {
-    margin-top: 9px;
-    height: 35px;
-    padding: 0 18px;
-    font-size: 13px;
+  .cr-hero-actions {
+    width: 100%;
+    max-width: 340px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .cr-tournaments-btn,
+  .cr-join-lobby-btn {
+    margin-top: 0;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    width: 100%;
+    white-space: nowrap;
   }
 
   .cr-variants-grid:not(.cr-variants-grid--single) {
@@ -863,9 +874,12 @@
   }
 
   .cr-avatar-fab {
-    right: 12px;
-    bottom: max(12px, env(safe-area-inset-bottom));
-    padding: 4px 12px 4px 5px;
+    position: static;
+    right: auto;
+    bottom: auto;
+    align-self: center;
+    margin: 12px auto 4px;
+    padding: 5px 14px 5px 6px;
     font-size: 12px;
     gap: 7px;
   }
@@ -3188,5 +3202,44 @@ body.mobile-landscape-play:not(.simulated-landscape) .hr-content {
 @media (max-width: 480px) {
   .cr-room-preview__grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .cr-avatar-fab {
+    position: static;
+    right: auto;
+    bottom: auto;
+    align-self: center;
+    margin: 10px auto 4px;
+    padding: 5px 14px 5px 6px;
+    font-size: 12px;
+    gap: 7px;
+  }
+
+  .cr-avatar-fab img {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 600px) {
+  .cr-hero-actions {
+    width: 100%;
+    max-width: 340px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .cr-hero-actions .cr-tournaments-btn,
+  .cr-hero-actions .cr-join-lobby-btn {
+    margin-top: 0;
+    height: 36px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    width: 100%;
+    white-space: nowrap;
   }
 }
