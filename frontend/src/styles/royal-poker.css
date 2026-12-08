@@ -1440,10 +1440,10 @@
   }
 
   .bcb-avatar-wrap .avatar-status-badge {
-    top: -8px;
+    top: -3px;
     left: 50%;
     right: auto;
-    transform: translateX(-50%);
+    transform: translateX(-50%) scale(0.88);
     animation: none !important;
   }
 
@@ -1451,25 +1451,47 @@
     margin-bottom: 10px;
   }
 
-  .opponent-seat-pod.pos-left .seat-bet-chips,
-  .opponent-seat-pod.pos-bottom-left .seat-bet-chips {
-    left: calc(100% + 10px);
-    top: 44%;
-    transform: translateY(-50%);
+  .hero-bet-chips {
+    margin-bottom: 0;
+    transform: scale(0.8);
+    transform-origin: center bottom;
   }
 
-  .opponent-seat-pod.pos-right .seat-bet-chips,
+  .opponent-seat-pod.pos-left .seat-bet-chips {
+    left: calc(100% + 10px);
+    top: 72%;
+    transform: translateY(-50%) scale(0.9);
+  }
+
+  .opponent-seat-pod.pos-right .seat-bet-chips {
+    left: auto;
+    right: calc(100% + 10px);
+    top: 72%;
+    transform: translateY(-50%) scale(0.9);
+  }
+
+  .opponent-seat-pod.pos-bottom-left .seat-bet-chips {
+    left: calc(100% + 10px);
+    top: 28%;
+    transform: translateY(-50%) scale(0.9);
+  }
+
   .opponent-seat-pod.pos-bottom-right .seat-bet-chips {
     left: auto;
     right: calc(100% + 10px);
-    top: 44%;
-    transform: translateY(-50%);
+    top: 28%;
+    transform: translateY(-50%) scale(0.9);
   }
 
   .opponent-seat-pod.pos-top-left .seat-bet-chips,
   .opponent-seat-pod.pos-top-right .seat-bet-chips {
     top: calc(100% + 36px);
+    transform: translateX(-50%) scale(0.9);
   }
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
+  top: 41%;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
