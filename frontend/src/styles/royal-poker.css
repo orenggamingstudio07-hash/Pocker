@@ -1431,24 +1431,24 @@
     margin-left: -6px;
   }
 
-  /* Status pills beside avatars (never covering faces) */
+  /* Status pills: top-right of opponent avatar, centered above hero avatar (never overlapping Hands) */
   .opponent-avatar-wrap .avatar-status-badge {
-    top: 2px;
-    left: calc(100% - 4px);
+    top: 4px;
+    left: calc(100% - 2px);
     transform: none;
     animation: none !important;
   }
 
   .bcb-avatar-wrap .avatar-status-badge {
-    top: 50%;
-    left: auto;
-    right: calc(100% + 6px);
-    transform: translateY(-50%);
+    top: -8px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
     animation: none !important;
   }
 
   .royal-hero-hand {
-    margin-bottom: 6px;
+    margin-bottom: 10px;
   }
 
   .opponent-seat-pod.pos-left .seat-bet-chips,

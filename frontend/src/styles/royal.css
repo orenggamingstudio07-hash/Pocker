@@ -9090,39 +9090,39 @@ body.mobile-landscape-play .stake-nav--mobile {
   }
 
   .opponent-seat-pod.pos-top-left {
-    top: 19%;
+    top: 21.5%;
     left: 28%;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-top-right {
-    top: 19%;
+    top: 21.5%;
     left: 72%;
     right: auto;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-left {
-    top: 34%;
+    top: 32.5%;
     left: 10%;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-right {
-    top: 34%;
+    top: 32.5%;
     left: 90%;
     right: auto;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-bottom-left {
-    top: 63%;
+    top: 59%;
     left: 11%;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-bottom-right {
-    top: 63%;
+    top: 59%;
     left: 89%;
     right: auto;
     transform: translate(-50%, -50%) scale(0.8);
@@ -9147,39 +9147,39 @@ body.simulated-landscape .opponent-seat-pod.pos-top {
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-top-left {
-  top: 19%;
+  top: 21.5%;
   left: 28%;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-top-right {
-  top: 19%;
+  top: 21.5%;
   left: 72%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-left {
-  top: 34%;
+  top: 32.5%;
   left: 10%;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-right {
-  top: 34%;
+  top: 32.5%;
   left: 90%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-left {
-  top: 63%;
+  top: 59%;
   left: 11%;
   transform: translate(-50%, -50%) scale(0.74);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-right {
-  top: 63%;
+  top: 59%;
   left: 89%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.74);
