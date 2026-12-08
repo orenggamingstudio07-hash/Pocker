@@ -900,6 +900,8 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
   height: 43.09859%;
   z-index: 2;
   pointer-events: none;
+  image-rendering: high-quality;
+  filter: contrast(1.05) saturate(1.05);
 }
 
 /* Scale all board UI from the fitted stage (not the letterbox shell) */
@@ -7692,6 +7694,10 @@ body.simulated-landscape #root {
   transform: translate(-50%, -50%) rotate(90deg) !important;
   transform-origin: center center !important;
   overflow: hidden !important;
+  backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 body.simulated-landscape.simulated-flipped #root {
