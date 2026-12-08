@@ -1365,3 +1365,35 @@
   font-weight: 700;
   text-align: center;
 }
+
+/* Mobile & compact table polish: larger readable player cards, zero text/callout clutter */
+@media (max-width: 900px), (max-height: 560px) {
+  .royal-hero-hand .player-hand-tray {
+    --hand-card-w: clamp(50px, min(8.6cqw, 18.2cqh), 74px);
+    --hand-card-h: calc(var(--hand-card-w) * 1.4);
+    --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+  }
+
+  .opponent-fan-count,
+  .seat-callout,
+  .hero-callout,
+  .royal-bet-pill,
+  .royal-hero-group .hand-group-label {
+    display: none !important;
+  }
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
+  --hand-card-w: clamp(50px, min(8.6cqw, 18.2cqh), 74px);
+  --hand-card-h: calc(var(--hand-card-w) * 1.4);
+  --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .opponent-fan-count,
+:is(body.simulated-landscape, body.mobile-landscape-play) .seat-callout,
+:is(body.simulated-landscape, body.mobile-landscape-play) .hero-callout,
+:is(body.simulated-landscape, body.mobile-landscape-play) .royal-bet-pill,
+:is(body.simulated-landscape, body.mobile-landscape-play) .board-arrival-toast,
+:is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-group .hand-group-label {
+  display: none !important;
+}
