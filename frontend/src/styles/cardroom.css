@@ -2948,29 +2948,39 @@ body.mobile-landscape-play .cr-stakes-panel { padding: 8px 10px; gap: 7px; }
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-topbar {
+  grid-template-columns: 1fr auto;
   padding: 4px 10px;
   gap: 6px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-topbar-left,
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-table-tag {
+  display: none;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-topbar-center {
+  justify-content: flex-start;
+  gap: 8px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-hand-tag {
   font-size: 11.5px;
 }
 
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-variant-tag,
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-table-tag {
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-variant-tag {
   font-size: 10px;
-  padding: 3px 8px;
+  padding: 2px 8px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-pill-btn {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 10.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 10px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-content {
-  padding: 6px 10px 10px;
-  gap: 8px;
+  padding: 5px 8px 6px;
+  gap: 6px;
   touch-action: none;
 }
 
@@ -2979,99 +2989,187 @@ body.mobile-landscape-play:not(.simulated-landscape) .hr-content {
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-hero-card {
-  padding: 8px 10px;
-  gap: 6px;
+  padding: 6px 9px;
+  gap: 5px;
   border-radius: 12px;
 }
 
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-subtitle {
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-hero-top {
+  gap: 6px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-outcome-badge {
+  padding: 2px 8px;
+  font-size: 9.5px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-countdown-pill {
+  padding: 2px 9px;
+  font-size: 10px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-subtitle,
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-board-box-head {
   display: none;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-title {
-  font-size: clamp(15px, 2.8vw, 20px);
+  font-size: clamp(13.5px, 2.2vw, 17px);
+  line-height: 1.15;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-summary-grid.has-board {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-board-box {
-  padding: 6px 8px;
+  padding: 4px 8px;
+  border-radius: 10px;
 }
 
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-board-box-head small {
-  display: none;
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-streets-row {
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-street-group {
+  gap: 2px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-street-label {
+  font-size: 8.5px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpis {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpi-tile {
-  padding: 6px 8px;
-}
-
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpi-value {
-  font-size: 12.5px;
-}
-
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-contenders-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-:is(body.simulated-landscape, body.mobile-landscape-play) .hr-player-card {
-  padding: 7px 9px;
-  gap: 6px;
+  padding: 4px 7px;
+  gap: 1px;
   border-radius: 10px;
 }
 
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpi-label {
+  font-size: 8.5px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpi-value {
+  font-size: 11.5px;
+  line-height: 1.15;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-kpi-note {
+  font-size: 9px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-players-card {
+  padding: 6px 8px;
+  gap: 5px;
+  border-radius: 12px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-players-title {
+  font-size: 10.5px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-count-chip,
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-toggle-btn {
+  padding: 2px 7px;
+  font-size: 9.5px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-contenders-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+@media (max-width: 640px) {
+  :is(body.mobile-landscape-play:not(.simulated-landscape)) .hr-contenders-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-player-card {
+  padding: 5px 7px;
+  gap: 4px;
+  border-radius: 9px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-player-top {
+  gap: 5px;
+}
+
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-avatar {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-rank-badge {
-  width: 20px;
-  height: 20px;
-  font-size: 10px;
+  width: 17px;
+  height: 17px;
+  font-size: 9px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-player-name {
-  font-size: 12px;
+  font-size: 11px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-you-tag,
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-win-tag {
+  font-size: 8px;
+  padding: 1px 4px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-player-status {
-  font-size: 10px;
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-delta {
-  font-size: 12.5px;
+  font-size: 11px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-stack {
-  font-size: 10px;
+  font-size: 9px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-cards-row,
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-hole-cards {
-  --card-w: 28px;
+  --card-w: 22px;
+  gap: 3px;
+  flex-wrap: nowrap;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-folded-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .hr-folded-pill {
+  padding: 4px 7px;
+  font-size: 9.5px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-footer {
-  padding: 6px 10px;
+  padding: 4px 10px;
   gap: 8px;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-footer-leave,
 :is(body.simulated-landscape, body.mobile-landscape-play) .hr-footer-continue {
-  height: 32px;
-  padding: 0 14px;
-  font-size: 11.5px;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 11px;
   min-width: 0;
 }
 
