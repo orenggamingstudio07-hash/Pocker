@@ -1369,9 +1369,9 @@
 /* Mobile & compact table polish: larger readable player cards, zero text/callout clutter */
 @media (max-width: 900px), (max-height: 560px) {
   .royal-hero-hand .player-hand-tray {
-    --hand-card-w: clamp(50px, min(8.6cqw, 18.2cqh), 74px);
+    --hand-card-w: clamp(46px, min(7.6cqw, 16.4cqh), 66px);
     --hand-card-h: calc(var(--hand-card-w) * 1.4);
-    --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+    --royal-hero-gap: clamp(3px, 0.55cqw, 6px);
   }
 
   .opponent-fan-count,
@@ -1381,12 +1381,51 @@
   .royal-hero-group .hand-group-label {
     display: none !important;
   }
+
+  .opponent-seat-pod.pos-bottom-left .royal-seat-cards,
+  .opponent-seat-pod.pos-bottom-right .royal-seat-cards {
+    top: calc(100% + 4px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+
+  .opponent-seat-pod.pos-bottom-left .seat-bet-chips {
+    left: calc(100% + 10px);
+    top: 38%;
+    transform: translateY(-50%);
+  }
+
+  .opponent-seat-pod.pos-bottom-right .seat-bet-chips {
+    left: auto;
+    right: calc(100% + 10px);
+    top: 38%;
+    transform: translateY(-50%);
+  }
+
+  .opponent-seat-pod.pos-left .royal-seat-cards,
+  .opponent-seat-pod.pos-right .royal-seat-cards {
+    top: 16%;
+  }
+
+  .opponent-seat-pod.pos-left .seat-bet-chips {
+    left: calc(100% + 48px);
+    top: 72%;
+    transform: translateY(-50%);
+  }
+
+  .opponent-seat-pod.pos-right .seat-bet-chips {
+    left: auto;
+    right: calc(100% + 48px);
+    top: 72%;
+    transform: translateY(-50%);
+  }
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
-  --hand-card-w: clamp(50px, min(8.6cqw, 18.2cqh), 74px);
+  --hand-card-w: clamp(46px, min(7.6cqw, 16.4cqh), 66px);
   --hand-card-h: calc(var(--hand-card-w) * 1.4);
-  --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+  --royal-hero-gap: clamp(3px, 0.55cqw, 6px);
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .opponent-fan-count,
