@@ -1419,8 +1419,8 @@
 
   .royal-showdown-cards {
     gap: 0;
-    --card-w: 20px;
-    --card-h: 28px;
+    --card-w: 27px;
+    --card-h: 38px;
   }
 
   .royal-showdown-cards .rummy-card {
@@ -1452,9 +1452,20 @@
   }
 
   .hero-bet-chips {
-    margin-bottom: 0;
-    transform: scale(0.8);
-    transform-origin: center bottom;
+    position: absolute;
+    left: 22%;
+    right: auto;
+    bottom: 74px;
+    margin: 0;
+    transform: translateX(-50%) scale(0.88);
+    transform-origin: center center;
+    z-index: 18;
+  }
+
+  .royal-board:has(.royal-board__streets) {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
   }
 
   .opponent-seat-pod.pos-left .seat-bet-chips {
@@ -1491,7 +1502,7 @@
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 41%;
+  top: 48%;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
