@@ -9,83 +9,6 @@ type RoyalCardProps = {
   label?: string
 }
 
-type PipPoint = readonly [x: number, y: number, flip?: boolean]
-
-const PIP_LAYOUT: Record<string, readonly PipPoint[]> = {
-  '2': [
-    [50, 16],
-    [50, 84, true],
-  ],
-  '3': [
-    [50, 16],
-    [50, 50],
-    [50, 84, true],
-  ],
-  '4': [
-    [28, 16],
-    [72, 16],
-    [28, 84, true],
-    [72, 84, true],
-  ],
-  '5': [
-    [28, 16],
-    [72, 16],
-    [50, 50],
-    [28, 84, true],
-    [72, 84, true],
-  ],
-  '6': [
-    [28, 16],
-    [72, 16],
-    [28, 50],
-    [72, 50],
-    [28, 84, true],
-    [72, 84, true],
-  ],
-  '7': [
-    [28, 16],
-    [72, 16],
-    [50, 33],
-    [28, 50],
-    [72, 50],
-    [28, 84, true],
-    [72, 84, true],
-  ],
-  '8': [
-    [28, 16],
-    [72, 16],
-    [50, 33],
-    [28, 50],
-    [72, 50],
-    [50, 67, true],
-    [28, 84, true],
-    [72, 84, true],
-  ],
-  '9': [
-    [28, 14],
-    [72, 14],
-    [28, 38],
-    [72, 38],
-    [50, 50],
-    [28, 62, true],
-    [72, 62, true],
-    [28, 86, true],
-    [72, 86, true],
-  ],
-  T: [
-    [28, 14],
-    [72, 14],
-    [50, 26],
-    [28, 38],
-    [72, 38],
-    [28, 62, true],
-    [72, 62, true],
-    [50, 74, true],
-    [28, 86, true],
-    [72, 86, true],
-  ],
-}
-
 const SUIT_PATHS: Record<string, string> = {
   S: 'M50 5 C36 24 12 43 12 62 C12 76 24 84 36 84 C43 84 47 80 49 75 C47 83 44 89 39 94 L61 94 C56 89 53 83 51 75 C53 80 57 84 64 84 C76 84 88 76 88 62 C88 43 64 24 50 5 Z',
   H: 'M50 92 C50 92 10 64 10 35 C10 18 22 8 35 8 C43 8 48 13 50 19 C52 13 57 8 65 8 C78 8 90 18 90 35 C90 64 50 92 50 92 Z',
@@ -105,81 +28,7 @@ function SuitVector({ suit, className = '' }: { suit: string; className?: string
   )
 }
 
-const COURT_ARTWORK: Record<string, string> = {
-  K: '/cards/court-king.jpg',
-  Q: '/cards/court-queen.jpg',
-  J: '/cards/court-jack.jpg',
-}
-
-function CourtArtwork({ rank, suit }: { rank: string; suit: string }) {
-  const artwork = COURT_ARTWORK[rank]
-  return (
-    <span className="card-court-frame" aria-hidden>
-      <span className="card-court-corner card-court-corner--tl">
-        <SuitVector suit={suit} />
-      </span>
-      {artwork && (
-        <img className="card-court-img" src={artwork} alt="" draggable={false} />
-      )}
-      <span className="card-court-corner card-court-corner--br">
-        <SuitVector suit={suit} />
-      </span>
-    </span>
-  )
-}
-
-function CardCenterArtwork({
-  rank,
-  suit,
-  small,
-}: {
-  rank: string
-  suit: string
-  small: boolean
-}) {
-  if (small) {
-    return (
-      <span className="card-center-pip" aria-hidden>
-        <SuitVector suit={suit} />
-      </span>
-    )
-  }
-
-  if (rank === 'K' || rank === 'Q' || rank === 'J') {
-    return <CourtArtwork rank={rank} suit={suit} />
-  }
-
-  if (rank === 'A') {
-    return (
-      <span className={`card-ace-center${suit === 'S' ? ' card-ace-center--spade' : ''}`} aria-hidden>
-        {suit === 'S' ? (
-          <img className="card-ace-spade-img" src="/cards/ace-spades.jpg" alt="" draggable={false} />
-        ) : (
-          <span className="card-ace-pip">
-            <SuitVector suit={suit} />
-          </span>
-        )}
-      </span>
-    )
-  }
-
-  const pips = PIP_LAYOUT[rank]
-  if (pips) {
-    return (
-      <span className="card-pip-grid" aria-hidden>
-        {pips.map(([x, y, flip], idx) => (
-          <span
-            key={idx}
-            className={`card-pip-dot${flip ? ' is-flipped' : ''}`}
-            style={{ left: `${x}%`, top: `${y}%` }}
-          >
-            <SuitVector suit={suit} />
-          </span>
-        ))}
-      </span>
-    )
-  }
-
+function CardCenterArtwork({ suit }: { suit: string }) {
   return (
     <span className="card-center-pip" aria-hidden>
       <SuitVector suit={suit} />
@@ -187,7 +36,7 @@ function CardCenterArtwork({
   )
 }
 
-/** Poker card code ("As", "Td") drawn with authentic linen-stock playing card faces. */
+/** Poker card code ("As", "Td") drawn with clean modern single-pip playing card faces. */
 export function RoyalCard({ code, size = 'normal', selected = false, className = '', onClick, label }: RoyalCardProps) {
   const card = parseCard(code)
   const sizeClass = size !== 'normal' ? `rummy-card--${size}` : ''
@@ -214,7 +63,7 @@ export function RoyalCard({ code, size = 'normal', selected = false, className =
     return (
       <button type="button" className={classes} onClick={onClick} aria-label={label ?? card.label} aria-pressed={selected}>
         <span className="card-corner card-corner--tl">{marks}</span>
-        <CardCenterArtwork rank={card.rank} suit={card.suit} small={size === 'small'} />
+        <CardCenterArtwork suit={card.suit} />
         <span className="card-corner card-corner--br">{marks}</span>
       </button>
     )
@@ -223,7 +72,7 @@ export function RoyalCard({ code, size = 'normal', selected = false, className =
   return (
     <div className={classes} role="img" aria-label={label ?? card.label}>
       <div className="card-corner card-corner--tl">{marks}</div>
-      <CardCenterArtwork rank={card.rank} suit={card.suit} small={size === 'small'} />
+      <CardCenterArtwork suit={card.suit} />
       <div className="card-corner card-corner--br">{marks}</div>
     </div>
   )
