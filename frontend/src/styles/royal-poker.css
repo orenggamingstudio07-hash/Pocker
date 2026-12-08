@@ -1510,11 +1510,7 @@
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 53%;
-}
-
-:is(body.simulated-landscape, body.mobile-landscape-play) .dealer-rig-canvas {
-  top: 1%;
+  top: 53.5%;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-board__streets {

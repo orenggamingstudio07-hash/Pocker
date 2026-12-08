@@ -902,8 +902,8 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
   z-index: 2;
   pointer-events: none;
   image-rendering: high-quality;
-  -webkit-mask-image: radial-gradient(ellipse 92% 94% at 50% 46%, #000 72%, transparent 100%);
-  mask-image: radial-gradient(ellipse 92% 94% at 50% 46%, #000 72%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 49% 49% at 50% 48%, #000 62%, transparent 99%);
+  mask-image: radial-gradient(ellipse 49% 49% at 50% 48%, #000 62%, transparent 99%);
 }
 
 /* Scale all board UI from the fitted stage (not the letterbox shell) */
@@ -9198,12 +9198,8 @@ body.simulated-landscape .dealer-puck {
   transform-origin: top center;
 }
 
-body.simulated-landscape .dealer-rig-canvas {
-  top: 1%;
-}
-
 body.simulated-landscape .table-center-wrap {
-  top: 53%;
+  top: 53.5%;
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%) scale(0.92);
