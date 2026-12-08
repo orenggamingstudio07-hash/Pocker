@@ -1448,7 +1448,7 @@
   }
 
   .royal-hero-hand {
-    margin-bottom: 10px;
+    margin-bottom: 4px;
   }
 
   .hero-bet-chips {
@@ -1510,7 +1510,7 @@
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 53.5%;
+  top: 51%;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-board__streets {
@@ -1550,7 +1550,7 @@ body.simulated-landscape .bottom-control-bar {
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
-  --hand-card-w: clamp(48px, min(8cqw, 17.2cqh), 68px);
+  --hand-card-w: clamp(44px, min(7.4cqw, 15.6cqh), 62px);
   --hand-card-h: calc(var(--hand-card-w) * 1.4);
   --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
 }

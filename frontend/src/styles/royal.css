@@ -9199,7 +9199,7 @@ body.simulated-landscape .dealer-puck {
 }
 
 body.simulated-landscape .table-center-wrap {
-  top: 53.5%;
+  top: 51%;
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%) scale(0.92);
