@@ -1502,7 +1502,7 @@
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 48%;
+  top: 52%;
 }
 
 /* 4K / HiDPI mobile clarity: crisp surfaces without software blur degradation */
