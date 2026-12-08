@@ -852,8 +852,10 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
 .casino-table::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 44%, #0f1620 0%, #070a0f 68%, #040609 100%);
+  inset: -4%;
+  background: url('/royal-table-bg.jpg') center center / cover no-repeat;
+  filter: blur(18px) brightness(0.88) saturate(1.1);
+  transform: scale(1.06);
   pointer-events: none;
   z-index: 0;
 }
@@ -874,8 +876,9 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
   justify-content: flex-start;
   /* No side/bottom padding — bottom navbar runs edge-to-edge */
   padding: 0;
-  background: #070a0f url('/royal-table-bg.jpg') no-repeat center center;
+  background: #0f1916 url('/royal-table-bg.jpg') no-repeat center center;
   background-size: 100% 100%;
+  filter: brightness(1.08) contrast(1.03) saturate(1.08);
   /* Children size against this fitted image box */
   container-type: size;
   container-name: table-stage;
@@ -886,8 +889,8 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(90deg, #070a0f 0%, rgba(7, 10, 15, 0.5) 3.5%, transparent 9%, transparent 91%, rgba(7, 10, 15, 0.5) 96.5%, #070a0f 100%),
-    radial-gradient(ellipse 76% 68% at 50% 48%, transparent 56%, rgba(5, 8, 12, 0.48) 100%);
+    linear-gradient(90deg, rgba(12, 16, 20, 0.28) 0%, transparent 3%, transparent 97%, rgba(12, 16, 20, 0.28) 100%),
+    radial-gradient(ellipse 68% 58% at 50% 48%, rgba(28, 110, 74, 0.14) 0%, transparent 74%);
   pointer-events: none;
   z-index: 1;
 }
