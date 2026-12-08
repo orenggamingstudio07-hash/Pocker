@@ -785,24 +785,43 @@
   .cr-logo__royal { font-size: 16px; }
   .cr-logo__poker { font-size: 15px; }
 
+  .cr-topbar {
+    row-gap: 7px;
+    column-gap: 6px;
+    padding: max(8px, env(safe-area-inset-top)) 12px 8px;
+  }
+  .lobby-brand {
+    order: 1;
+    margin-right: auto;
+  }
+  .cr-topbar::after {
+    content: '';
+    order: 3;
+    flex-basis: 100%;
+    height: 0;
+  }
   .cr-topbar-actions {
-    width: 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    row-gap: 6px;
-    column-gap: 5px;
+    display: contents;
   }
   .cr-topbar-actions .btn-secondary {
+    order: 2;
     width: 30px;
     height: 30px;
     min-width: 30px;
     flex-shrink: 0;
   }
   .cr-topbar-group {
+    order: 4;
     height: 30px;
     padding: 0 3px;
     flex-shrink: 0;
     max-width: 100%;
+  }
+  .cr-topbar-actions .cr-nav-btn--boxed {
+    order: 5;
+    height: 30px;
+    padding: 0 8px;
+    font-size: 11.5px;
   }
   .cr-nav-btn {
     height: 28px;
@@ -813,8 +832,9 @@
     flex-shrink: 0;
   }
   .cr-wallet-pill {
+    order: 6;
     height: 30px;
-    padding: 0 10px;
+    padding: 0 11px;
     font-size: 12px;
     gap: 5px;
     flex-shrink: 0;
@@ -822,11 +842,11 @@
   }
 
   .cr-main {
-    padding: 10px 12px max(22px, calc(env(safe-area-inset-bottom) + 14px));
+    padding: 8px 12px max(18px, calc(env(safe-area-inset-bottom) + 12px));
   }
   .cr-lobby {
-    gap: 10px;
-    padding-bottom: 6px;
+    gap: 8px;
+    padding-bottom: 4px;
   }
   .cr-hero-crest {
     width: 144px;
