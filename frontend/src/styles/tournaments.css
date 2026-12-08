@@ -829,11 +829,11 @@
   }
 
   .player-tournament-variant-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 4px;
+    flex-wrap: wrap;
+    overflow-x: visible;
+    gap: 6px;
+    padding-bottom: 2px;
     margin-bottom: 12px;
-    scrollbar-width: none;
   }
 
   .player-tournament-variant-bar::-webkit-scrollbar {

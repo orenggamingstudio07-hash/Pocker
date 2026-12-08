@@ -788,19 +788,21 @@
   .cr-topbar-actions {
     width: 100%;
     justify-content: space-between;
-    flex-wrap: nowrap;
-    gap: 5px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 5px;
   }
   .cr-topbar-actions .btn-secondary {
     width: 30px;
     height: 30px;
     min-width: 30px;
+    flex-shrink: 0;
   }
   .cr-topbar-group {
     height: 30px;
-    padding: 0 2px;
-    min-width: 0;
-    flex-shrink: 1;
+    padding: 0 3px;
+    flex-shrink: 0;
+    max-width: 100%;
   }
   .cr-nav-btn {
     height: 28px;
@@ -808,9 +810,7 @@
     font-size: 11.5px;
     gap: 4px;
     white-space: nowrap;
-    max-width: 108px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    flex-shrink: 0;
   }
   .cr-wallet-pill {
     height: 30px;
@@ -818,10 +818,11 @@
     font-size: 12px;
     gap: 5px;
     flex-shrink: 0;
+    margin-left: auto;
   }
 
   .cr-main {
-    padding: 10px 12px max(78px, calc(env(safe-area-inset-bottom) + 68px));
+    padding: 10px 12px max(88px, calc(env(safe-area-inset-bottom) + 74px));
   }
   .cr-lobby {
     gap: 10px;
@@ -1635,10 +1636,10 @@
   .cr-step-tracker { order: 3; width: 100%; margin: 2px 0 4px; gap: 3px; }
   .cr-step-label { font-size: 11.5px; }
   .cr-step-progress { width: 150px; }
-  .cr-setup-card { margin-top: 44px; padding: 30px 12px 14px; gap: 10px; }
-  .cr-setup-header { margin-top: -66px; }
-  .cr-setup-crest { width: 132px; margin-bottom: -15px; }
-  .cr-setup-ribbon { width: min(296px, 86%); padding: 7px 14px 6px; }
+  .cr-setup-card { margin-top: 38px; padding: 28px 12px 14px; gap: 9px; }
+  .cr-setup-header { margin-top: -64px; }
+  .cr-setup-crest { width: 118px; margin-bottom: -7px; }
+  .cr-setup-ribbon { width: min(296px, 86%); padding: 10px 14px 7px; }
   .cr-setup-ribbon h2 { font-size: 17px; }
   .cr-players-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 8px 10px; }
   .cr-players-label { grid-column: 1 / -1; justify-content: center; padding-right: 0; font-size: 12.5px; }

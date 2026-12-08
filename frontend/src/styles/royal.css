@@ -813,19 +813,20 @@ body.simulated-landscape .game-frame--tournament .table-perimeter-seats .opponen
 
 .board-arrival-toast {
   position: absolute;
-  top: 8px;
-  right: 52px;
-  left: auto;
+  top: 48px;
+  left: 12px;
+  right: auto;
   background: rgba(17, 24, 39, 0.92);
   color: #f8e7b0;
   border: 1px solid rgba(212, 175, 55, 0.7);
-  padding: 6px 12px;
+  padding: 5px 12px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   z-index: 60;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
   animation: coachIn 0.2s ease-out;
+  pointer-events: none;
 }
 
 /* Full-bleed luxury casino room backdrop — seamlessly extends around fitted aspect stage */
