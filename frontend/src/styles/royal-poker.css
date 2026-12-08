@@ -1366,12 +1366,16 @@
   text-align: center;
 }
 
-/* Mobile & compact table polish: larger readable player cards, zero text/callout clutter */
+/* Mobile & compact table polish: reference layout with straight hero cards, neat card strips below each nameplate, and side badges */
 @media (max-width: 900px), (max-height: 560px) {
   .royal-hero-hand .player-hand-tray {
-    --hand-card-w: clamp(46px, min(7.6cqw, 16.4cqh), 66px);
+    --hand-card-w: clamp(48px, min(8cqw, 17.2cqh), 68px);
     --hand-card-h: calc(var(--hand-card-w) * 1.4);
-    --royal-hero-gap: clamp(3px, 0.55cqw, 6px);
+    --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+  }
+
+  .royal-hero-hand .hand-group .rummy-card:not(.selected) {
+    transform: none !important;
   }
 
   .opponent-fan-count,
@@ -1382,78 +1386,100 @@
     display: none !important;
   }
 
-  .opponent-seat-pod.pos-bottom-left .royal-seat-cards,
-  .opponent-seat-pod.pos-bottom-right .royal-seat-cards {
-    top: calc(100% + 4px);
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+  /* Neat straight card strip centered directly below every opponent's nameplate */
+  .royal-seat-unit .royal-seat-cards {
+    top: calc(100% + 4px) !important;
+    left: 50% !important;
+    right: auto !important;
+    transform: translateX(-50%) !important;
   }
 
-  .opponent-seat-pod.pos-bottom-left .seat-bet-chips {
-    left: calc(100% + 10px);
-    top: 38%;
-    transform: translateY(-50%);
+  .opponent-card-fan {
+    width: auto !important;
+    height: auto !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
   }
 
-  .opponent-seat-pod.pos-bottom-right .seat-bet-chips {
-    left: auto;
-    right: calc(100% + 10px);
-    top: 38%;
-    transform: translateY(-50%);
+  .opponent-fan-card {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    width: 20px !important;
+    height: 28px !important;
+    margin-left: -6px !important;
+    transform: none !important;
+    animation: none !important;
   }
 
-  .opponent-seat-pod.pos-left .royal-seat-cards,
-  .opponent-seat-pod.pos-right .royal-seat-cards {
-    top: 16%;
+  .opponent-fan-card:first-child {
+    margin-left: 0 !important;
   }
 
-  /* Compact, non-overlapping showdown cards on mobile */
   .royal-showdown-cards {
     gap: 0;
     --card-w: 20px;
     --card-h: 28px;
   }
 
+  .royal-showdown-cards .rummy-card {
+    animation: none !important;
+  }
+
   .royal-showdown-cards .rummy-card + .rummy-card {
     margin-left: -6px;
   }
 
-  .opponent-seat-pod.pos-top-left .royal-showdown-cards,
-  .opponent-seat-pod.pos-top-right .royal-showdown-cards {
-    top: calc(100% + 4px);
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
+  /* Status pills beside avatars (never covering faces) */
+  .opponent-avatar-wrap .avatar-status-badge {
+    top: 2px;
+    left: calc(100% - 4px);
+    transform: none;
+    animation: none !important;
   }
 
-  .opponent-seat-pod.pos-left .royal-showdown-cards,
-  .opponent-seat-pod.pos-right .royal-showdown-cards {
-    top: 52%;
+  .bcb-avatar-wrap .avatar-status-badge {
+    top: 50%;
+    left: auto;
+    right: calc(100% + 6px);
+    transform: translateY(-50%);
+    animation: none !important;
   }
 
   .royal-hero-hand {
     margin-bottom: 6px;
   }
 
-  .opponent-seat-pod.pos-left .seat-bet-chips {
-    left: calc(100% + 48px);
-    top: 72%;
+  .opponent-seat-pod.pos-left .seat-bet-chips,
+  .opponent-seat-pod.pos-bottom-left .seat-bet-chips {
+    left: calc(100% + 10px);
+    top: 44%;
     transform: translateY(-50%);
   }
 
-  .opponent-seat-pod.pos-right .seat-bet-chips {
+  .opponent-seat-pod.pos-right .seat-bet-chips,
+  .opponent-seat-pod.pos-bottom-right .seat-bet-chips {
     left: auto;
-    right: calc(100% + 48px);
-    top: 72%;
+    right: calc(100% + 10px);
+    top: 44%;
     transform: translateY(-50%);
+  }
+
+  .opponent-seat-pod.pos-top-left .seat-bet-chips,
+  .opponent-seat-pod.pos-top-right .seat-bet-chips {
+    top: calc(100% + 36px);
   }
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .player-hand-tray {
-  --hand-card-w: clamp(46px, min(7.6cqw, 16.4cqh), 66px);
+  --hand-card-w: clamp(48px, min(8cqw, 17.2cqh), 68px);
   --hand-card-h: calc(var(--hand-card-w) * 1.4);
-  --royal-hero-gap: clamp(3px, 0.55cqw, 6px);
+  --royal-hero-gap: clamp(4px, 0.7cqw, 7px);
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .royal-hero-hand .hand-group .rummy-card:not(.selected) {
+  transform: none !important;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .opponent-fan-count,

@@ -9091,39 +9091,39 @@ body.mobile-landscape-play .stake-nav--mobile {
 
   .opponent-seat-pod.pos-top-left {
     top: 19%;
-    left: 26%;
-    transform: translate(-50%, -50%) scale(0.82);
+    left: 28%;
+    transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-top-right {
     top: 19%;
-    left: 74%;
+    left: 72%;
     right: auto;
-    transform: translate(-50%, -50%) scale(0.82);
+    transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-left {
-    top: 41%;
-    left: 10.5%;
-    transform: translate(-50%, -50%) scale(0.82);
+    top: 34%;
+    left: 10%;
+    transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-right {
-    top: 41%;
-    left: 89.5%;
+    top: 34%;
+    left: 90%;
     right: auto;
-    transform: translate(-50%, -50%) scale(0.82);
+    transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-bottom-left {
-    top: 62%;
-    left: 11.5%;
+    top: 63%;
+    left: 11%;
     transform: translate(-50%, -50%) scale(0.8);
   }
 
   .opponent-seat-pod.pos-bottom-right {
-    top: 62%;
-    left: 88.5%;
+    top: 63%;
+    left: 89%;
     right: auto;
     transform: translate(-50%, -50%) scale(0.8);
   }
@@ -9148,39 +9148,39 @@ body.simulated-landscape .opponent-seat-pod.pos-top {
 
 body.simulated-landscape .opponent-seat-pod.pos-top-left {
   top: 19%;
-  left: 26%;
+  left: 28%;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-top-right {
   top: 19%;
-  left: 74%;
+  left: 72%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-left {
-  top: 41%;
-  left: 10.5%;
+  top: 34%;
+  left: 10%;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-right {
-  top: 41%;
-  left: 89.5%;
+  top: 34%;
+  left: 90%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.75);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-left {
-  top: 62%;
-  left: 11.5%;
+  top: 63%;
+  left: 11%;
   transform: translate(-50%, -50%) scale(0.74);
 }
 
 body.simulated-landscape .opponent-seat-pod.pos-bottom-right {
-  top: 62%;
-  left: 88.5%;
+  top: 63%;
+  left: 89%;
   right: auto;
   transform: translate(-50%, -50%) scale(0.74);
 }
