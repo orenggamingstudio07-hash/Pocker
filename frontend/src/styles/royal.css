@@ -9198,8 +9198,12 @@ body.simulated-landscape .dealer-puck {
   transform-origin: top center;
 }
 
+body.simulated-landscape .dealer-rig-canvas {
+  top: 1%;
+}
+
 body.simulated-landscape .table-center-wrap {
-  top: 50%;
+  top: 53%;
   margin: 0;
   padding: 0;
   transform: translate(-50%, -50%) scale(0.92);

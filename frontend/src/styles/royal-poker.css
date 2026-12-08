@@ -1494,15 +1494,27 @@
     transform: translateY(-50%) scale(0.9);
   }
 
-  .opponent-seat-pod.pos-top-left .seat-bet-chips,
+  .opponent-seat-pod.pos-top-left .seat-bet-chips {
+    left: calc(100% + 6px);
+    right: auto;
+    top: 92%;
+    transform: translateY(-50%) scale(0.86);
+  }
+
   .opponent-seat-pod.pos-top-right .seat-bet-chips {
-    top: calc(100% + 36px);
-    transform: translateX(-50%) scale(0.9);
+    left: auto;
+    right: calc(100% + 6px);
+    top: 92%;
+    transform: translateY(-50%) scale(0.86);
   }
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .casino-table-stage > .table-center-wrap {
-  top: 50%;
+  top: 53%;
+}
+
+:is(body.simulated-landscape, body.mobile-landscape-play) .dealer-rig-canvas {
+  top: 1%;
 }
 
 :is(body.simulated-landscape, body.mobile-landscape-play) .royal-board__streets {
