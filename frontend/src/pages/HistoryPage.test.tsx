@@ -148,7 +148,7 @@ describe('HistoryPage', () => {
     // Expand hand details cleanly
     await user.click(screen.getByRole('button', { name: /omaha night table/i }))
     expect(screen.getByText(/table breakdown/i)).toBeInTheDocument()
-    expect(screen.getByText('Maya')).toBeInTheDocument()
+    expect(screen.getByText('Rohan')).toBeInTheDocument()
 
     // Filter by Won
     await user.click(screen.getByRole('button', { name: /^won$/i }))

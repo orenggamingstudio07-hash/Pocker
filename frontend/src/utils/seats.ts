@@ -45,18 +45,29 @@ const LEGACY_BOT_NAMES: Record<string, string> = {
   nova: 'Arjun',
   river: 'Kabir',
   bluff: 'Ishaan',
-  chip: 'Maya',
-  deal: 'Anaya',
-  flush: 'Diya',
-  odds: 'Sara',
-  stack: 'Riya',
+  chip: 'Rohan',
+  deal: 'Vikram',
+  flush: 'Aditya',
+  odds: 'Rahul',
+  stack: 'Karthik',
+  maya: 'Rohan',
+  anaya: 'Vikram',
+  diya: 'Aditya',
+  sara: 'Rahul',
+  riya: 'Karthik',
+  meera: 'Siddharth',
+  aisha: 'Kunal',
+  tara: 'Nikhil',
+  neha: 'Pranav',
+  kavya: 'Dhruv',
+  priya: 'Vivek',
 }
 
 const GENERATED_BOT_NAMES = [
   'Aarav', 'Vihaan', 'Arjun', 'Kabir', 'Ishaan',
-  'Maya', 'Anaya', 'Diya', 'Sara', 'Riya',
-  'Aditya', 'Reyansh', 'Krishna', 'Meera', 'Aisha',
-  'Tara', 'Neha', 'Kavya', 'Rohan', 'Priya',
+  'Rohan', 'Vikram', 'Aditya', 'Rahul', 'Karthik',
+  'Siddharth', 'Reyansh', 'Krishna', 'Kunal', 'Nikhil',
+  'Pranav', 'Dhruv', 'Vivek', 'Aryan', 'Dev',
 ]
 
 /**

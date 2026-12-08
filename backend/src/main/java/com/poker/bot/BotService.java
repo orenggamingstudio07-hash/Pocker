@@ -32,7 +32,7 @@ public class BotService {
     private static final Logger log = LoggerFactory.getLogger(BotService.class);
     private static final String[] BOT_TAGS = {
             "aarav", "vihaan", "arjun", "kabir", "ishaan",
-            "maya", "anaya", "diya", "sara", "riya"
+            "rohan", "vikram", "aditya", "rahul", "karthik"
     };
 
     private final TableService tableService;

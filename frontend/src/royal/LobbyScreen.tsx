@@ -1252,29 +1252,27 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                   <X size={16} />
                 </button>
               </div>
-              {(['boy', 'girl'] as const).map((group) => (
-                <section key={group} className="cr-avatar-group">
-                  <h3>{group === 'boy' ? 'Boys' : 'Girls'}</h3>
-                  <div className="cr-avatar-grid">
-                    {PLAYER_CHARACTERS.filter((character) => character.group === group).map((character) => (
-                      <button
-                        key={character.id}
-                        type="button"
-                        className={`cr-avatar-cell${character.id === avatarId ? ' on' : ''}`}
-                        aria-label={character.id}
-                        aria-pressed={character.id === avatarId}
-                        onClick={() => {
-                          soundEngine.play('select')
-                          setAvatarId(character.id)
-                          setCharacterOpen(false)
-                        }}
-                      >
-                        <img src={character.photo} alt="" draggable={false} />
-                      </button>
-                    ))}
-                  </div>
-                </section>
-              ))}
+              <section className="cr-avatar-group">
+                <h3>VIP Players</h3>
+                <div className="cr-avatar-grid">
+                  {PLAYER_CHARACTERS.map((character) => (
+                    <button
+                      key={character.id}
+                      type="button"
+                      className={`cr-avatar-cell${character.id === avatarId ? ' on' : ''}`}
+                      aria-label={character.id}
+                      aria-pressed={character.id === avatarId}
+                      onClick={() => {
+                        soundEngine.play('select')
+                        setAvatarId(character.id)
+                        setCharacterOpen(false)
+                      }}
+                    >
+                      <img src={character.photo} alt="" draggable={false} />
+                    </button>
+                  ))}
+                </div>
+              </section>
             </div>
           </div>
         )}

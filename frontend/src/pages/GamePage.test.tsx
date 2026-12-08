@@ -228,7 +228,7 @@ describe('GamePage (Royal table)', () => {
     expect(await screen.findByRole('img', { name: 'Ace of spades' })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'King of hearts' })).toBeInTheDocument()
     expect(screen.getByLabelText('Pot 30')).toBeInTheDocument()
-    expect(screen.getByText('Maya')).toBeInTheDocument()
+    expect(screen.getByText('Rohan')).toBeInTheDocument()
     expect(screen.getByText('2 cards')).toBeInTheDocument()
     expect(screen.getByText('D')).toBeInTheDocument()
     expect(screen.getByText('SB')).toBeInTheDocument()
@@ -313,7 +313,7 @@ describe('GamePage (Royal table)', () => {
     getStateMock.mockResolvedValue(state)
     renderGame()
 
-    expect(await screen.findByText('Waiting for Maya…')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting for Rohan…')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Fold' })).not.toBeInTheDocument()
   })
 
@@ -373,7 +373,7 @@ describe('GamePage (Royal table)', () => {
     expect(within(page).getByRole('heading', { name: /you won the hand/i })).toBeInTheDocument()
     expect(within(page).getByText(/next hand starting in/i)).toBeInTheDocument()
     expect(within(page).getAllByText(/pair of aces/i).length).toBeGreaterThan(0)
-    expect(within(page).getByText('Maya')).toBeInTheDocument()
+    expect(within(page).getByText('Rohan')).toBeInTheDocument()
     expect(within(page).getByRole('img', { name: 'King of diamonds' })).toBeInTheDocument()
 
     await userEvent.click(within(page).getByRole('button', { name: /back to table/i }))
