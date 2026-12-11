@@ -12,8 +12,11 @@ import com.poker.game.model.Rank;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -25,13 +28,24 @@ public class BotBrain {
     private final HandEvaluator evaluator = new HandEvaluator();
 
     public GameActionRequest choose(PlayerState self, LegalActions legal, GameStatus status, List<Card> board, int pot) {
+        return choose(self, legal, status, board, pot, null);
+    }
+
+    public GameActionRequest choose(
+            PlayerState self,
+            LegalActions legal,
+            GameStatus status,
+            List<Card> board,
+            int pot,
+            String variant
+    ) {
         if (legal == null || legal.actions().isEmpty()) {
             throw new IllegalStateException("No legal actions for bot");
         }
         if (legal.allows(ActionType.DISCARD)) {
             return chooseDiscardOrDraw(self, legal, status);
         }
-        return chooseBetting(self, legal, status, board, pot);
+        return chooseBetting(self, legal, status, board, pot, variant);
     }
 
     private GameActionRequest chooseDiscardOrDraw(PlayerState self, LegalActions legal, GameStatus status) {
@@ -52,20 +66,28 @@ public class BotBrain {
             LegalActions legal,
             GameStatus status,
             List<Card> board,
-            int pot
+            int pot,
+            String variant
     ) {
-        double strength = handStrength(self.getHoleCards(), board, status);
+        boolean isRazz = isRazzGame(variant, status);
+        double strength = isRazz
+                ? razzStrength(self.getHoleCards())
+                : handStrength(self.getHoleCards(), board, status);
         boolean facingBet = legal.callAmount() > 0;
         double potOdds = facingBet ? legal.callAmount() / (double) Math.max(1, pot + legal.callAmount()) : 0;
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
         if (!facingBet) {
             if (strength >= 0.72 && legal.allows(ActionType.BET)) {
-                int to = sizedBet(legal, 0.55 + rng.nextDouble() * 0.25);
+                int to = sizedPotBet(legal, pot, 0.6 + rng.nextDouble() * 0.3);
                 return new GameActionRequest("BET", to, null, requestId());
             }
-            if (strength >= 0.55 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.45) {
-                int to = sizedBet(legal, 0.4 + rng.nextDouble() * 0.2);
+            if (strength >= 0.54 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.48) {
+                int to = sizedPotBet(legal, pot, 0.4 + rng.nextDouble() * 0.22);
+                return new GameActionRequest("BET", to, null, requestId());
+            }
+            if (status == GameStatus.FLOP && strength >= 0.40 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.24) {
+                int to = sizedPotBet(legal, pot, 0.42);
                 return new GameActionRequest("BET", to, null, requestId());
             }
             if (legal.allows(ActionType.CHECK)) {
@@ -75,10 +97,10 @@ public class BotBrain {
                 return new GameActionRequest("BET", legal.minBetOrRaiseTo(), null, requestId());
             }
         } else {
-            boolean strong = strength >= potOdds + 0.08 || strength >= 0.65;
+            boolean strong = strength >= potOdds + 0.08 || strength >= 0.68;
             boolean medium = strength >= potOdds - 0.02 || strength >= 0.42;
-            if (strong && legal.allows(ActionType.RAISE) && rng.nextDouble() < 0.55) {
-                int to = sizedBet(legal, 0.65 + rng.nextDouble() * 0.2);
+            if (strong && legal.allows(ActionType.RAISE) && rng.nextDouble() < 0.52) {
+                int to = sizedPotRaise(legal, pot, 0.75 + rng.nextDouble() * 0.35);
                 return new GameActionRequest("RAISE", to, null, requestId());
             }
             if ((strong || medium) && legal.allows(ActionType.CALL)) {
@@ -90,7 +112,7 @@ public class BotBrain {
             if (legal.allows(ActionType.CALL)) {
                 return new GameActionRequest("CALL", null, null, requestId());
             }
-            if (legal.allows(ActionType.ALL_IN) && strength >= 0.75) {
+            if (legal.allows(ActionType.ALL_IN) && strength >= 0.80) {
                 return new GameActionRequest("ALL_IN", null, null, requestId());
             }
         }
@@ -108,13 +130,25 @@ public class BotBrain {
         return new GameActionRequest(any.name(), null, null, requestId());
     }
 
-    private int sizedBet(LegalActions legal, double fractionOfMax) {
+    int sizedPotBet(LegalActions legal, int pot, double potFraction) {
         int min = legal.minBetOrRaiseTo();
         int max = legal.maxBetOrRaiseTo();
-        if (max < min) {
+        if (max <= min) {
             return min;
         }
-        int target = (int) Math.round(min + (max - min) * Math.min(1.0, Math.max(0.0, fractionOfMax)));
+        int basePot = Math.max(min, pot);
+        int target = (int) Math.round(basePot * Math.max(0.25, potFraction));
+        return Math.max(min, Math.min(max, target));
+    }
+
+    int sizedPotRaise(LegalActions legal, int pot, double potFraction) {
+        int min = legal.minBetOrRaiseTo();
+        int max = legal.maxBetOrRaiseTo();
+        if (max <= min) {
+            return min;
+        }
+        int effectivePot = Math.max(min, pot + legal.callAmount() * 2);
+        int target = (int) Math.round(legal.callAmount() + effectivePot * Math.max(0.4, potFraction));
         return Math.max(min, Math.min(max, target));
     }
 
@@ -133,10 +167,124 @@ public class BotBrain {
                 return preflopStrength(holes) * 0.7 + 0.15;
             }
             var evaluation = evaluator.evaluate(combined);
-            return rankToStrength(evaluation.getRank());
+            double base = rankToStrength(evaluation.getRank());
+            if (evaluation.getRank().ordinal() <= HandRank.ONE_PAIR.ordinal()) {
+                base = Math.min(0.76, base + drawBonus(holes, board, status));
+            }
+            return base;
         } catch (RuntimeException ex) {
             return preflopStrength(holes) * 0.6;
         }
+    }
+
+    private static boolean isRazzGame(String variant, GameStatus status) {
+        if ("RAZZ".equalsIgnoreCase(variant)) {
+            return true;
+        }
+        return status == GameStatus.THIRD_STREET
+                || status == GameStatus.FOURTH_STREET
+                || status == GameStatus.FIFTH_STREET
+                || status == GameStatus.SIXTH_STREET
+                || status == GameStatus.SEVENTH_STREET;
+    }
+
+    /** Evaluates 7-card stud lowball (Aces low, unpaired lower 5 cards = higher strength). */
+    public double razzStrength(List<Card> holes) {
+        if (holes == null || holes.isEmpty()) {
+            return 0.2;
+        }
+        TreeSet<Integer> unique = new TreeSet<>();
+        int pairs = 0;
+        for (Card c : holes) {
+            int low = c.rank() == Rank.ACE ? 1 : rankValue(c.rank());
+            if (!unique.add(low)) {
+                pairs++;
+            }
+        }
+        if (holes.size() < 5) {
+            int count = Math.min(3, unique.size());
+            int sum = 0;
+            int seen = 0;
+            for (int v : unique) {
+                sum += v;
+                if (++seen >= count) break;
+            }
+            double avg = count == 0 ? 10.0 : (double) sum / count;
+            double base = Math.max(0.18, Math.min(0.92, 1.05 - avg * 0.065));
+            return Math.max(0.12, base - pairs * 0.22);
+        }
+        if (unique.size() < 5) {
+            return 0.15;
+        }
+        int highFive = 0;
+        int idx = 0;
+        for (int v : unique) {
+            highFive = v;
+            if (++idx == 5) break;
+        }
+        return switch (highFive) {
+            case 5 -> 0.96;
+            case 6 -> 0.90;
+            case 7 -> 0.82;
+            case 8 -> 0.72;
+            case 9 -> 0.58;
+            case 10 -> 0.42;
+            default -> 0.26;
+        };
+    }
+
+    private static double drawBonus(List<Card> holes, List<Card> board, GameStatus status) {
+        if (board.size() != 3 && board.size() != 4) {
+            return 0.0;
+        }
+        boolean onFlop = status == GameStatus.FLOP || board.size() == 3;
+        double bonus = 0.0;
+
+        // Flush draw: 4 cards of the same suit with at least one hole card contributing
+        Map<com.poker.game.model.Suit, Integer> suitCounts = new EnumMap<>(com.poker.game.model.Suit.class);
+        Map<com.poker.game.model.Suit, Integer> holeSuits = new EnumMap<>(com.poker.game.model.Suit.class);
+        for (Card c : holes) {
+            suitCounts.merge(c.suit(), 1, Integer::sum);
+            holeSuits.merge(c.suit(), 1, Integer::sum);
+        }
+        for (Card c : board) {
+            suitCounts.merge(c.suit(), 1, Integer::sum);
+        }
+        for (var entry : suitCounts.entrySet()) {
+            if (entry.getValue() == 4 && holeSuits.getOrDefault(entry.getKey(), 0) >= 1) {
+                bonus += onFlop ? 0.17 : 0.10;
+                break;
+            }
+        }
+
+        // Open-ended straight draw: 4 consecutive distinct ranks
+        TreeSet<Integer> ranks = new TreeSet<>();
+        for (Card c : holes) ranks.add(rankValue(c.rank()));
+        for (Card c : board) ranks.add(rankValue(c.rank()));
+        int run = 1;
+        int prev = -10;
+        for (int r : ranks) {
+            if (r == prev + 1) {
+                run++;
+                if (run >= 4) {
+                    bonus += onFlop ? 0.14 : 0.08;
+                    break;
+                }
+            } else {
+                run = 1;
+            }
+            prev = r;
+        }
+
+        // Two overcards on flop
+        if (onFlop && holes.size() >= 2) {
+            int maxBoard = board.stream().mapToInt(c -> rankValue(c.rank())).max().orElse(0);
+            long overs = holes.stream().filter(c -> rankValue(c.rank()) > maxBoard).count();
+            if (overs >= 2) {
+                bonus += 0.07;
+            }
+        }
+        return bonus;
     }
 
     private static boolean isPreCommunity(GameStatus status) {

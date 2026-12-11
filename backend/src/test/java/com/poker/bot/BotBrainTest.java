@@ -77,4 +77,58 @@ class BotBrainTest {
         assertTrue(discard.stream().noneMatch(i -> i == 0 || i == 1));
         assertTrue(discard.size() <= 3);
     }
+
+    @Test
+    void sizesBetsByPotInsteadOfOverbettingStack() {
+        PlayerState self = PlayerStateFixtures.withHoles("bot-1", "bot_ace", 0, 1000, "AS", "AH");
+        LegalActions legal = new LegalActions(
+                EnumSet.of(ActionType.CHECK, ActionType.BET, ActionType.ALL_IN),
+                0,
+                20,
+                980
+        );
+        var action = brain.choose(
+                self,
+                legal,
+                GameStatus.FLOP,
+                List.of(Card.parse("AD"), Card.parse("KH"), Card.parse("2C")),
+                100,
+                "TEXAS_HOLDEM"
+        );
+        if ("BET".equals(action.action())) {
+            assertTrue(action.amount() >= 20 && action.amount() <= 120,
+                    "Expected pot-sized bet (20..120), got " + action.amount());
+        }
+    }
+
+    @Test
+    void evaluatesRazzLowballProperly() {
+        double wheel = brain.razzStrength(List.of(
+                Card.parse("AS"), Card.parse("2H"), Card.parse("3D"), Card.parse("4C"), Card.parse("5S")
+        ));
+        double eightLow = brain.razzStrength(List.of(
+                Card.parse("8S"), Card.parse("6H"), Card.parse("4D"), Card.parse("3C"), Card.parse("2S")
+        ));
+        double paired = brain.razzStrength(List.of(
+                Card.parse("2S"), Card.parse("2H"), Card.parse("4D"), Card.parse("6C"), Card.parse("7S")
+        ));
+        assertTrue(wheel > 0.9);
+        assertTrue(wheel > eightLow);
+        assertTrue(eightLow > paired + 0.4);
+    }
+
+    @Test
+    void recognizesFlushDrawsOnFlop() {
+        double flushDraw = brain.handStrength(
+                List.of(Card.parse("AS"), Card.parse("9S")),
+                List.of(Card.parse("KS"), Card.parse("7S"), Card.parse("2D")),
+                GameStatus.FLOP
+        );
+        double air = brain.handStrength(
+                List.of(Card.parse("AC"), Card.parse("9D")),
+                List.of(Card.parse("KS"), Card.parse("7H"), Card.parse("2C")),
+                GameStatus.FLOP
+        );
+        assertTrue(flushDraw > air + 0.12);
+    }
 }

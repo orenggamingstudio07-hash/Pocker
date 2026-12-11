@@ -134,7 +134,8 @@ public class BotService {
                 legal,
                 state.getStatus(),
                 state.getCommunityCards(),
-                state.getPot()
+                state.getPot(),
+                state.getVariant()
         );
         try {
             tableService.applyAction(tableId, botId, action);
