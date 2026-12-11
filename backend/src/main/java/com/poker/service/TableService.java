@@ -650,6 +650,7 @@ public class TableService {
         turnTimers.remove(tableId);
         clearHandTracking(tableId);
         tableRepository.delete(table);
+        locks.remove(tableId);
     }
 
     public TableStateResponse startTable(UUID tableId, UUID userId) {
@@ -1306,6 +1307,7 @@ public class TableService {
         ownedEpochs.remove(tableId);
         turnTimers.remove(tableId);
         clearHandTracking(tableId);
+        locks.remove(tableId);
     }
 
     private PokerTable loadCashTableRaw(UUID tableId) {
