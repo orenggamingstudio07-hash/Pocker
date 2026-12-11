@@ -71,6 +71,9 @@ public class SecurityConfig {
     @Bean
     SecretKey jwtSecretKey(JwtProperties properties, Environment environment) {
         String secret = properties.getSecret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException("JWT_SECRET must not be blank.");
+        }
         byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("JWT_SECRET must be at least 32 characters for HS256.");

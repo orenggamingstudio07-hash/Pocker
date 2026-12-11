@@ -217,13 +217,6 @@ export function OpponentPod({
           </div>
         )}
       </div>
-
-      {player.betThisRound > 0 && (
-        <div key={player.betThisRound} className={`royal-bet-pill royal-bet-pill--${position}`}>
-          <span className="royal-bet-pill__chip" aria-hidden />
-          {formatChipCount(player.betThisRound)}
-        </div>
-      )}
     </div>
   )
 }
