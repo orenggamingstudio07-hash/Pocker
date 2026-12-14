@@ -884,6 +884,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                       revealed={waitingForPlayers ? [] : player ? (showdownFor(player.playerId, state.showdown)?.holeCards ?? []) : []}
                       displayCount={dealPlaying && player ? (dealtCounts?.[player.playerId] ?? 0) : undefined}
                       bigBlind={bigBlind}
+                      headsUp={opponents.length === 1}
                       waiting={waitingForPlayers}
                       callout={player ? (seatCallouts[player.playerId] ?? null) : null}
                     />

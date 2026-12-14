@@ -33,6 +33,7 @@ type OpponentPodProps = {
   placement?: readonly [number, number]
   eliminated?: boolean
   bigBlind?: number
+  headsUp?: boolean
   waiting?: boolean
   callout?: ActionCallout | null
 }
@@ -53,6 +54,7 @@ export function OpponentPod({
   placement,
   eliminated,
   bigBlind = 20,
+  headsUp = false,
   waiting = false,
   callout = null,
 }: OpponentPodProps) {
@@ -97,7 +99,7 @@ export function OpponentPod({
   return (
     <div
       id={`seat-${player.playerId}`}
-      className={`opponent-seat-pod pos-${position}${isTurn ? ' active-turn' : ''}${folded ? ' royal-seat--folded' : ''}`}
+      className={`opponent-seat-pod pos-${position}${isTurn ? ' active-turn' : ''}${folded ? ' royal-seat--folded' : ''}${showFaces ? ' royal-seat--showdown' : ''}`}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -189,7 +191,7 @@ export function OpponentPod({
 
         {showFaces ? (
           <div
-            className={`royal-showdown-cards royal-seat-cards${revealed.length >= 4 ? ' royal-showdown-cards--multi' : ''}`}
+            className={`royal-showdown-cards royal-seat-cards${revealed.length >= 4 ? ' royal-showdown-cards--multi' : ''}${revealed.length >= 5 ? ' royal-showdown-cards--wrap' : ''}${headsUp ? ' royal-showdown-cards--heads-up' : ''}`}
             title={`${name}'s cards`}
           >
             {revealed.map((code, index) => (
