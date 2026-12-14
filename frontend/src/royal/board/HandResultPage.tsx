@@ -75,6 +75,10 @@ export function HandResultPage({
   const theme = variantThemeFor(state.variant, variantName) ?? 'emerald'
 
   useEffect(() => {
+    setSecondsLeft(countdownSeconds)
+  }, [countdownSeconds])
+
+  useEffect(() => {
     const timer = window.setInterval(() => setSecondsLeft((seconds) => (seconds === null ? null : Math.max(0, seconds - 1))), 1000)
     return () => window.clearInterval(timer)
   }, [])
@@ -193,7 +197,13 @@ export function HandResultPage({
               <div className="hr-countdown-pill">
                 <RotateCcw size={13} style={{ animation: 'cr-spin 4s linear infinite' }} />
                 <span>
-                  Next hand starting in <strong>{secondsLeft}s</strong>…
+                  {secondsLeft > 0 ? (
+                    <>
+                      Next match in <strong>{secondsLeft}s</strong> · Stay to play or Leave
+                    </>
+                  ) : (
+                    'Next match starting…'
+                  )}
                 </span>
               </div>
             ) : (
@@ -438,8 +448,8 @@ export function HandResultPage({
             {privateRoom
               ? 'Back to Room Lobby'
               : secondsLeft === null
-                ? 'Back to Table'
-                : `Back to Table (${secondsLeft}s)`}
+                ? 'Play Next · Back to Table'
+                : `Play Next · Back to Table (${secondsLeft}s)`}
           </span>
         </button>
       </footer>

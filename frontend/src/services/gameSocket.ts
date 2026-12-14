@@ -146,6 +146,29 @@ export class GameSocket {
     }
   }
 
+  reconnectNow(): void {
+    if (this.manualClose || this.pending || useAuthStore.getState().sessionBlocked) return
+    const latest = useAuthStore.getState().token ?? this.token
+    if (!latest) return
+    if (this.client?.connected) {
+      if (this.sessionStarted) this.onReady?.()
+      return
+    }
+    this.reconnectDelay = WS_RECONNECT_MS
+    if (this.client) {
+      const staleClient = this.client
+      this.client = null
+      staleClient.reconnectDelay = 0
+      void Promise.resolve(staleClient.deactivate()).finally(() => {
+        if (!this.manualClose && !this.client) {
+          void this.connect(latest).catch(() => { /* onWebSocketClose retries */ })
+        }
+      })
+      return
+    }
+    void this.connect(latest).catch(() => { /* onWebSocketClose retries */ })
+  }
+
   sendAction(tableId: string, request: GameActionRequest): void {
     if (useAuthStore.getState().sessionBlocked) throw new Error('Your operator session has expired.')
     if (!this.client?.connected) {

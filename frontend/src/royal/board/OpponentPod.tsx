@@ -190,7 +190,7 @@ export function OpponentPod({
         {showFaces ? (
           <div className="royal-showdown-cards royal-seat-cards" title={`${name}'s cards`}>
             {revealed.map((code, index) => (
-              <RoyalCard key={`${code}-${index}`} code={code} size="small" />
+              <RoyalCard key={`${code}-${index}`} code={code} size="normal" />
             ))}
           </div>
         ) : folded || fanSize === 0 ? null : (

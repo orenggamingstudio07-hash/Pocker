@@ -111,4 +111,30 @@ describe('GameSocket reconnect', () => {
     expect(stomp.clients).toHaveLength(2)
     expect(useGameStore.getState().connectionStatus).toBe('connected')
   })
+
+  it('reconnects immediately and resyncs when reconnectNow is called after a drop or resume', async () => {
+    const socket = new GameSocket()
+    const onReady = vi.fn()
+    socket.setOnReady(onReady)
+    socket.subscribeTable('t1')
+    await socket.connect('jwt-token')
+
+    // Returning from background while still connected triggers a state resync
+    socket.reconnectNow()
+    expect(onReady).toHaveBeenCalledTimes(1)
+
+    // Dropping connection and calling reconnectNow bypasses backoff delay
+    const firstClient = stomp.clients[0]
+    firstClient.connected = false
+    firstClient.onWebSocketClose?.()
+    expect(useGameStore.getState().connectionStatus).toBe('reconnecting')
+
+    socket.reconnectNow()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(stomp.clients).toHaveLength(2)
+    expect(useGameStore.getState().connectionStatus).toBe('connected')
+    expect(onReady).toHaveBeenCalledTimes(2)
+  })
 })

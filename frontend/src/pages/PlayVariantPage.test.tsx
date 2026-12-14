@@ -93,6 +93,7 @@ describe('stake setup and matchmaking', () => {
 
     expect(await screen.findByRole('heading', { name: "TEXAS HOLD'EM" })).toBeInTheDocument()
     expect(screen.getByText('10/20')).toBeInTheDocument()
+    expect(screen.getByText('1/2 (10 Buy-in)')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '2 Players' }))
     await userEvent.click(screen.getByRole('button', { name: 'Raise blinds' }))
     expect(screen.getByText('25/50')).toBeInTheDocument()

@@ -26,6 +26,7 @@ type ControlBarProps = {
   complete: boolean
   privateRoom?: boolean
   paused?: boolean
+  nextMatchSeconds?: number | null
   connected: boolean
   sending: boolean
   waitingFor?: string
@@ -39,6 +40,7 @@ type ControlBarProps = {
   onOpenRankings?: () => void
   rankingsLabel?: string
   onBackToLobby: () => void
+  onLeaveTable?: () => void
 }
 
 const BADGE_CLASS: Record<Exclude<ViewerBadge, null>, string> = {
@@ -65,6 +67,7 @@ export function ControlBar({
   complete,
   privateRoom = false,
   paused,
+  nextMatchSeconds,
   connected,
   sending,
   waitingFor,
@@ -78,6 +81,7 @@ export function ControlBar({
   onOpenRankings,
   rankingsLabel = 'Hands',
   onBackToLobby,
+  onLeaveTable,
 }: ControlBarProps) {
   const actions = legalActionNames(legal)
   const minTo = legal?.minBetOrRaiseTo ?? 0
@@ -211,16 +215,28 @@ export function ControlBar({
           )}
 
           {seated && connected && !dealing && (idle || complete) && (
-            <div className="royal-status-pill">
-              <i aria-hidden />
-              {paused
-                ? 'Table paused'
-                : privateRoom && complete
-                  ? 'Room lobby · waiting for Play'
-                  : complete
-                    ? 'Hand complete · next deal shortly'
-                    : 'Waiting for players…'}
-            </div>
+            <>
+              <div className="royal-status-pill">
+                <i aria-hidden />
+                {paused
+                  ? 'Table paused'
+                  : privateRoom && complete
+                    ? 'Room lobby · waiting for Play'
+                    : complete
+                      ? nextMatchSeconds !== null && nextMatchSeconds !== undefined
+                        ? nextMatchSeconds > 0
+                          ? `Next match in ${nextMatchSeconds}s · Stay to play`
+                          : 'Next match starting…'
+                        : 'Hand complete · next deal shortly'
+                      : 'Waiting for players…'}
+              </div>
+              {complete && !privateRoom && !paused && onLeaveTable && (
+                <button type="button" className="bcb-action bcb-action--secondary" onClick={onLeaveTable}>
+                  <LogOut size={16} />
+                  Leave Table
+                </button>
+              )}
+            </>
           )}
 
           {seated && connected && !dealing && !idle && !complete && !isMyTurn && (

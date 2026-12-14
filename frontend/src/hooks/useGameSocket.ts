@@ -25,5 +25,9 @@ export function useGameSocket() {
     gameSocket.disconnect()
   }, [])
 
-  return { connectionStatus, lastError, connect, sendAction, disconnect }
+  const reconnectNow = useCallback(() => {
+    gameSocket.reconnectNow()
+  }, [])
+
+  return { connectionStatus, lastError, connect, sendAction, disconnect, reconnectNow }
 }

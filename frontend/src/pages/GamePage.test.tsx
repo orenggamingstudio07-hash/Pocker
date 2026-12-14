@@ -369,16 +369,16 @@ describe('GamePage (Royal table)', () => {
     getStateMock.mockResolvedValue(showdownState())
     renderGame()
 
-    const page = await screen.findByRole('region', { name: 'Hand Result Page' }, { timeout: 3000 })
+    const page = await screen.findByRole('region', { name: 'Hand Result Page' }, { timeout: 8500 })
     expect(within(page).getByRole('heading', { name: /you won the hand/i })).toBeInTheDocument()
-    expect(within(page).getByText(/next hand starting in/i)).toBeInTheDocument()
+    expect(within(page).getByText(/next match in/i)).toBeInTheDocument()
     expect(within(page).getAllByText(/pair of aces/i).length).toBeGreaterThan(0)
     expect(within(page).getByText('Rohan')).toBeInTheDocument()
     expect(within(page).getByRole('img', { name: 'King of diamonds' })).toBeInTheDocument()
 
     await userEvent.click(within(page).getByRole('button', { name: /back to table/i }))
     expect(screen.queryByRole('region', { name: 'Hand Result Page' })).not.toBeInTheDocument()
-  })
+  }, 15_000)
 
   it('confirms before leaving and returns to the game picker', async () => {
     getTableMock.mockResolvedValue(liveTable())
@@ -519,7 +519,7 @@ describe('GamePage (Royal table)', () => {
 
     renderGame()
 
-    const backToLobbyBtn = await screen.findByRole('button', { name: 'Back to Room Lobby' }, { timeout: 4000 })
+    const backToLobbyBtn = await screen.findByRole('button', { name: 'Back to Room Lobby' }, { timeout: 8500 })
     expect(screen.getAllByRole('button', { name: 'Exit Room' }).length).toBeGreaterThanOrEqual(1)
 
     await userEvent.click(backToLobbyBtn)
@@ -528,7 +528,7 @@ describe('GamePage (Royal table)', () => {
     expect(screen.getByText(/2\/6 players entered/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Play · Start with 2' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Exit Room' })).toBeInTheDocument()
-  })
+  }, 15_000)
 
   it('shows poker chip stacks on the felt for active player and opponent bets', async () => {
     getTableMock.mockResolvedValue(liveTable())

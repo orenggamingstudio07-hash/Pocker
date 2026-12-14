@@ -39,7 +39,6 @@ import { RoyalPokerLogo } from '@/royal/RoyalPokerLogo'
 import { WalletModal } from '@/royal/WalletModal'
 import {
   BLIND_TIERS,
-  BUY_IN_BIG_BLINDS,
   buyInFor,
   POKER_VARIANT_ART,
   variantTitle,
@@ -179,7 +178,8 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
   const [selectedPlayers, setSelectedPlayers] = useState(lastConfig?.maxPlayers === 2 ? 2 : 6)
   const [tierIndex, setTierIndex] = useState(() => {
     const saved = BLIND_TIERS.findIndex((tier) => tier.bigBlind === lastConfig?.bigBlind)
-    return saved >= 0 ? saved : 1
+    const defaultTier = BLIND_TIERS.findIndex((tier) => tier.bigBlind === 20)
+    return saved >= 0 ? saved : Math.max(0, defaultTier)
   })
   const [localName, setLocalName] = useState(displayName)
   const [isEditingName, setIsEditingName] = useState(false)
@@ -902,7 +902,7 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                 </div>
 
                 <div className="cr-pot-pill">
-                  🏆 Table pot: up to <strong>🪙 {formatChipCount(buyIn * selectedPlayers)}</strong> ({BUY_IN_BIG_BLINDS} big blinds each)
+                  🏆 Table pot: up to <strong>🪙 {formatChipCount(buyIn * selectedPlayers)}</strong> ({Math.round(buyIn / tier.bigBlind)} big blinds each)
                 </div>
 
                 {errorMsg && <div className="cr-error" role="alert">{errorMsg}</div>}

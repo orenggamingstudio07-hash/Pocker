@@ -16,21 +16,23 @@ export const POKER_VARIANT_ART: PokerVariantArt[] = [
   { id: 'RAZZ', title: 'Razz', subtitle: 'Lowball Stud', theme: 'violet', cards: ['A♠', '2♥', '3♦', '4♣', '5♠'], image: '/cards/razz.png', tagline: 'Lowest five cards win' },
 ]
 
-/** Blinds and buy-in move together, like Rummy's point value and entry fee. */
+/** Blinds and buy-in move together, starting from ₹10 entry. */
 export const BLIND_TIERS = [
-  { smallBlind: 5, bigBlind: 10 },
-  { smallBlind: 10, bigBlind: 20 },
-  { smallBlind: 25, bigBlind: 50 },
-  { smallBlind: 50, bigBlind: 100 },
-  { smallBlind: 100, bigBlind: 200 },
-  { smallBlind: 250, bigBlind: 500 },
-  { smallBlind: 500, bigBlind: 1000 },
+  { smallBlind: 1, bigBlind: 2, buyIn: 10 },
+  { smallBlind: 2, bigBlind: 4, buyIn: 100 },
+  { smallBlind: 5, bigBlind: 10, buyIn: 500 },
+  { smallBlind: 10, bigBlind: 20, buyIn: 1000 },
+  { smallBlind: 25, bigBlind: 50, buyIn: 2500 },
+  { smallBlind: 50, bigBlind: 100, buyIn: 5000 },
+  { smallBlind: 100, bigBlind: 200, buyIn: 10000 },
+  { smallBlind: 250, bigBlind: 500, buyIn: 25000 },
+  { smallBlind: 500, bigBlind: 1000, buyIn: 50000 },
 ] as const
 
 export const BUY_IN_BIG_BLINDS = 50
 
 export function buyInFor(tierIndex: number): number {
-  return (BLIND_TIERS[tierIndex]?.bigBlind ?? 20) * BUY_IN_BIG_BLINDS
+  return BLIND_TIERS[tierIndex]?.buyIn ?? 1000
 }
 
 export function variantTitle(id: string): string {

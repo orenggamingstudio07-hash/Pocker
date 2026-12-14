@@ -44,10 +44,10 @@ import { hasHandResult, showdownFor, winnerIds } from '@/utils/results'
 import { displaySeatName, seatNameMap } from '@/utils/seats'
 import { formatWalletAmount } from '@/utils/operatorLaunch'
 
-/** Matches the server's RESULT_HOLD_MS (17s = 2s winner chip-flight/reveal + 15s countdown). */
+/** Matches the server's RESULT_HOLD_MS (17s = 7s felt showdown reveal + 10s result countdown). */
 const RESULT_COUNTDOWN_SECONDS = 17
-/** Let the final action, showdown cards, and winner chip flight land before the result page opens. */
-const RESULT_REVEAL_DELAY_MS = 2_000
+/** Let the final action, showdown cards, and winner chip flight stay visible on the table before the result page opens. */
+const RESULT_REVEAL_DELAY_MS = 7_000
 const JOIN_WAIT_SECONDS = 15
 const WIDE_FIELD_SEATS = [[20, 71], [14.5, 51], [19, 34], [30, 22.5], [70, 22.5], [81, 34], [85.5, 51], [80, 71], [67, 74]] as const
 
@@ -159,7 +159,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const { gameId = '', id: tournamentId = '' } = useParams()
   const navigate = useNavigate()
   const { user } = useAuth()
-  const { connectionStatus, lastError, connect, sendAction, disconnect } = useGameSocket()
+  const { connectionStatus, lastError, connect, sendAction, disconnect, reconnectNow } = useGameSocket()
   const state = useGameStore((store) => store.state)
   const blindClock = useGameStore((store) => store.blindClock)
   const standingSnapshot = useGameStore((store) => store.leaderboard)
@@ -199,6 +199,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const [dealtCounts, setDealtCounts] = useState<Record<string, number> | null>(null)
   const [resultOpenFor, setResultOpenFor] = useState<number | null>(null)
   const [dismissedResult, setDismissedResult] = useState<number | null>(null)
+  const [nextMatchSeconds, setNextMatchSeconds] = useState<number | null>(null)
   const alive = useRef(true)
   const leaveRequested = useRef(false)
   const seatedRef = useRef(false)
@@ -315,7 +316,19 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     void connect(gameId).catch((cause: unknown) => {
       if (alive.current) setLoadError(apiErrorMessage(cause))
     })
+    const handleOnline = () => {
+      reconnectNow()
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        reconnectNow()
+      }
+    }
+    window.addEventListener('online', handleOnline)
+    document.addEventListener('visibilitychange', handleVisibility)
     return () => {
+      window.removeEventListener('online', handleOnline)
+      document.removeEventListener('visibilitychange', handleVisibility)
       alive.current = false
       clockRequest.current?.abort()
       clockRequest.current = null
@@ -326,7 +339,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
       disconnect()
       resetGame()
     }
-  }, [connect, disconnect, gameId, load, loadClock, loadStandings, resetGame, stopAllSounds])
+  }, [connect, disconnect, gameId, load, loadClock, loadStandings, reconnectNow, resetGame, stopAllSounds])
 
   useEffect(() => {
     if (!tournament || connectionStatus === 'connected') return
@@ -637,6 +650,23 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const online = connectionStatus === 'connected'
   const paused = state?.tournament?.phase === 'PAUSED'
   const recovery = state?.tournament?.reason === 'HAND_RECOVERY_REQUIRED'
+
+  // Live countdown between matches so the player knows when the next deal starts.
+  useEffect(() => {
+    if (!state || !complete || dealPlaying || privateRoom || paused) {
+      setNextMatchSeconds(null)
+      return
+    }
+    const initial = tournament
+      ? (state.tournament?.nextHandAt ? Math.max(0, Math.ceil((Date.parse(state.tournament.nextHandAt) - Date.now()) / 1000)) : null)
+      : RESULT_COUNTDOWN_SECONDS
+    setNextMatchSeconds(initial)
+    if (initial === null) return
+    const timer = window.setInterval(() => {
+      setNextMatchSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [state?.handNumber, state?.tournament?.nextHandAt, complete, dealPlaying, privateRoom, paused, tournament])
 
   const opponents = useMemo(() => {
     const players = state?.players ?? []
@@ -1007,6 +1037,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                 complete={complete}
                 privateRoom={privateRoom}
                 paused={paused}
+                nextMatchSeconds={nextMatchSeconds}
                 connected={online}
                 sending={sending}
                 waitingFor={actor ? nameFor(actor) : undefined}
@@ -1028,6 +1059,10 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                 onBackToLobby={() => {
                   soundEngine.play('click')
                   navigate(tournament ? paths.tournaments : paths.home, { replace: true })
+                }}
+                onLeaveTable={() => {
+                  soundEngine.play('click')
+                  void onLeaveTable()
                 }}
               />
             </section>
@@ -1104,11 +1139,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
             startStacks={
               handStart && Object.keys(handStart.stacks).length > 0 ? handStart.stacks : null
             }
-            countdownSeconds={tournament
-              ? (state.tournament?.nextHandAt ? Math.max(0, Math.ceil((Date.parse(state.tournament.nextHandAt) - Date.now()) / 1000)) : null)
-              : privateRoom
-                ? null
-                : Math.max(1, RESULT_COUNTDOWN_SECONDS - Math.round(RESULT_REVEAL_DELAY_MS / 1000))}
+            countdownSeconds={privateRoom ? null : nextMatchSeconds}
             tournament={tournament}
             privateRoom={privateRoom}
             busy={busy}
