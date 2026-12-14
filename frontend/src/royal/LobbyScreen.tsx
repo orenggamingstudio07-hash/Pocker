@@ -1164,7 +1164,7 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
               <SoundToggle compact />
               <FullscreenToggle compact />
             </div>
-            <div className="cr-modal">
+            <div className="cr-modal cr-mm-modal">
               {rematchNotice && <div className="mm-rematch-note">Rematch started — same table settings</div>}
 
               <div className="cr-setup-head">
@@ -1174,29 +1174,62 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                     {activeTitle.toUpperCase()} · {selectedPlayers} PLAYERS
                   </p>
                 </div>
-                <span className="cr-setup-badge">QUEUE</span>
-              </div>
-
-              <div className="cr-search-ring" aria-hidden>
-                <span className="cr-search-track" />
-                <span className="cr-search-arc" />
-                <span className="cr-search-core">
-                  <Users size={16} />
+                <span className="cr-setup-badge cr-mm-live-badge">
+                  <i className="cr-mm-live-dot" aria-hidden />
+                  LIVE · {Math.floor(mmQueueTime / 60)}:{String(mmQueueTime % 60).padStart(2, '0')}
                 </span>
               </div>
-              <div className="cr-search-dots" aria-hidden>
-                {Array.from({ length: selectedPlayers }, (_, seat) => (
-                  <span
-                    key={seat}
-                    className={`cr-search-dot${seat === 0 || mmQueueTime >= 15 ? ' on' : ''}${
-                      mmQueueTime < 15 && seat === mmQueueTime % selectedPlayers ? ' pulse' : ''
-                    }`}
-                  />
-                ))}
+
+              <div className="cr-mm-felt-stage">
+                <div className="cr-mm-radar-wrap" aria-hidden>
+                  <div className="cr-search-ring">
+                    <span className="cr-search-track" />
+                    <span className="cr-search-arc" />
+                    <span className="cr-search-core">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                        <path
+                          d="M12 3C9.6 6.2 5.5 9.1 5.5 13.1c0 2.3 1.7 4 3.8 4 1.1 0 2-.5 2.7-1.2-.2 1.6-.8 3-2 4.1h4c-1.2-1.1-1.8-2.5-2-4.1.7.7 1.6 1.2 2.7 1.2 2.1 0 3.8-1.7 3.8-4C18.5 9.1 14.4 6.2 12 3Z"
+                          fill="url(#mm-spade-gold)"
+                          stroke="#fef08a"
+                          strokeWidth="0.8"
+                          strokeLinejoin="round"
+                        />
+                        <defs>
+                          <linearGradient id="mm-spade-gold" x1="6" y1="3" x2="18" y2="20" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stopColor="#fef08a" />
+                            <stop offset="55%" stopColor="#eab308" />
+                            <stop offset="100%" stopColor="#b45309" />
+                          </linearGradient>
+                        </defs>
+                      </svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div className={`cr-mm-seats${selectedPlayers > 2 ? ' is-grid' : ''}`}>
+                  <div className="cr-mm-seat is-you">
+                    <img className="cr-mm-seat-avatar" src={photoForCharacter(avatarId)} alt="" draggable={false} />
+                    <div className="cr-mm-seat-meta">
+                      <strong>{displayName || 'You'}</strong>
+                      <span>Seated · Ready</span>
+                    </div>
+                  </div>
+                  {Array.from({ length: selectedPlayers - 1 }, (_, idx) => (
+                    <div key={idx} className="cr-mm-seat is-searching">
+                      <span className="cr-mm-seat-placeholder" aria-hidden>
+                        <Users size={14} />
+                      </span>
+                      <div className="cr-mm-seat-meta">
+                        <strong>Seat {idx + 2}</strong>
+                        <span>{mmQueueTime < 3 ? 'Finding player…' : 'Preparing seat…'}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               <div className="mm-status">
-                Searching for players
+                {mmQueueTime < 3 ? 'Matching live players at your stakes' : 'Seating table & preparing deal'}
                 <span className="mm-dots">
                   <i />
                   <i />
@@ -1204,26 +1237,20 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                 </span>
               </div>
 
-              <div className="cr-stakes-grid">
-                <div className="cr-stake-box">
-                  <div className="cr-stake-top">
-                    <strong>Blinds</strong>
-                    <span>Small / big</span>
-                  </div>
-                  <div className="cr-step-val">
-                    {formatChipCount(tier.smallBlind)}/{formatChipCount(tier.bigBlind)}
-                  </div>
+              <div className="cr-mm-specs">
+                <div className="cr-mm-spec">
+                  <span>Blinds</span>
+                  <strong>{formatChipCount(tier.smallBlind)}/{formatChipCount(tier.bigBlind)}</strong>
                 </div>
-                <div className="cr-stake-box">
-                  <div className="cr-stake-top">
-                    <strong>Table</strong>
-                    <span>Seats</span>
-                  </div>
-                  <div className="cr-step-val">{selectedPlayers}P</div>
+                <div className="cr-mm-spec">
+                  <span>Buy-in</span>
+                  <strong>🪙 {formatChipCount(buyIn)}</strong>
+                </div>
+                <div className="cr-mm-spec">
+                  <span>Format</span>
+                  <strong>{selectedPlayers}P Cash</strong>
                 </div>
               </div>
-
-              <div className="cr-summary-note">Buy-in: 🪙{formatChipCount(buyIn)} play chips</div>
 
               <button type="button" className="cr-cancel-btn" onClick={() => void handleCancel()}>
                 <X size={16} strokeWidth={2.5} />
