@@ -73,6 +73,46 @@ class MatchmakingServiceTest {
         verify(escrows).reserveEntry(eq(playerId.toString()), eq(1000L), anyString());
     }
 
+    @Test
+    void matchesTwoLiveRealPlayersOntoSameTableBeforeBotFallback() {
+        TableService tables = mock(TableService.class);
+        StakeEscrowService escrows = mock(StakeEscrowService.class);
+        UUID player1 = UUID.randomUUID();
+        UUID player2 = UUID.randomUUID();
+        UUID tableId = UUID.randomUUID();
+        when(tables.seatedTableId(any())).thenReturn(Optional.empty());
+        when(tables.listTables()).thenReturn(List.of());
+        when(escrows.reserveEntry(anyString(), anyLong(), anyString())).thenReturn("STAKE_1", "STAKE_2");
+        when(tables.createTable(eq(player1), any())).thenReturn(new TableDetailResponse(
+                tableId,
+                "Texas Holdem Quick Match",
+                "TEXAS_HOLDEM",
+                10,
+                20,
+                1000,
+                2,
+                "WAITING",
+                player1,
+                Instant.now(),
+                List.of(),
+                null,
+                false
+        ));
+        MatchmakingService service = new MatchmakingService(tables, escrows, 3000, 30_000);
+        MatchmakingRequest twoPlayerReq = new MatchmakingRequest("TEXAS_HOLDEM", 10, 20, 2, 1000, true);
+
+        var t1 = service.enqueue(player1, twoPlayerReq);
+        assertEquals("QUEUED", t1.status());
+
+        var t2 = service.enqueue(player2, twoPlayerReq);
+        assertEquals("MATCHED", t2.status());
+        assertEquals(tableId, t2.matchedTableId());
+        assertEquals(tableId, service.get(t1.ticketId(), player1).matchedTableId());
+        verify(tables).joinTable(eq(tableId), eq(player1), any());
+        verify(tables).joinTable(eq(tableId), eq(player2), any());
+        verify(tables).startTable(tableId, player1);
+    }
+
     private static MatchmakingRequest request() {
         return new MatchmakingRequest("TEXAS_HOLDEM", 10, 20, 6, 1000, true);
     }

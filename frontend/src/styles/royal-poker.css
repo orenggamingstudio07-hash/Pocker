@@ -666,6 +666,46 @@
   height: clamp(14px, calc(var(--card-w) * 0.42), 20px);
 }
 
+/* 4-7 card variants (Omaha, 5-Card Draw, Razz): compact cascade so seats never collide */
+.royal-showdown-cards--multi {
+  gap: 0;
+  --card-w: clamp(27px, 2.35cqw, 34px);
+  --card-h: calc(var(--card-w) * 1.4);
+}
+
+.royal-showdown-cards--multi .rummy-card {
+  --card-pad: 2.5px;
+}
+
+.royal-showdown-cards--multi .rummy-card + .rummy-card {
+  margin-left: -6px;
+}
+
+.royal-showdown-cards--multi .card-corner--br {
+  display: none;
+}
+
+.royal-showdown-cards--multi .card-corner-rank {
+  font-size: clamp(10px, calc(var(--card-w) * 0.36), 13px);
+}
+
+.royal-showdown-cards--multi .card-corner-rank--wide {
+  font-size: clamp(9px, calc(var(--card-w) * 0.3), 12px);
+  letter-spacing: -0.08em;
+}
+
+.royal-showdown-cards--multi .card-corner-suit {
+  width: clamp(8px, calc(var(--card-w) * 0.27), 10px);
+  height: clamp(8px, calc(var(--card-w) * 0.27), 10px);
+}
+
+.royal-showdown-cards--multi .card-center-pip {
+  top: 65%;
+  left: 58%;
+  width: clamp(12px, calc(var(--card-w) * 0.42), 16px);
+  height: clamp(12px, calc(var(--card-w) * 0.42), 16px);
+}
+
 /* Chips a seat has put in on this street, pushed toward the pot. */
 .royal-bet-pill {
   position: absolute;
@@ -1476,6 +1516,16 @@
 
   .royal-showdown-cards .rummy-card + .rummy-card {
     margin-left: 0;
+  }
+
+  .royal-showdown-cards--multi {
+    gap: 0;
+    --card-w: clamp(24px, 3.5cqw, 30px);
+    --card-h: calc(var(--card-w) * 1.4);
+  }
+
+  .royal-showdown-cards--multi .rummy-card + .rummy-card {
+    margin-left: -5px;
   }
 
   /* Status pills: top-right of opponent avatar, centered above hero avatar (never overlapping Hands) */

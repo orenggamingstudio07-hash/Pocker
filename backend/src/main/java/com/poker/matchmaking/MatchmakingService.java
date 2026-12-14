@@ -48,7 +48,7 @@ public class MatchmakingService {
     public MatchmakingService(
             TableService tableService,
             StakeEscrowService stakeEscrowService,
-            @Value("${poker.matchmaking.bot-fallback-ms:1500}") long botFallbackMs,
+            @Value("${poker.matchmaking.bot-fallback-ms:3000}") long botFallbackMs,
             @Value("${poker.matchmaking.expiry-ms:30000}") long expiryMs
     ) {
         this(tableService, stakeEscrowService, new InstanceProperties(), botFallbackMs, expiryMs);
@@ -59,7 +59,7 @@ public class MatchmakingService {
             TableService tableService,
             StakeEscrowService stakeEscrowService,
             InstanceProperties instanceProperties,
-            @Value("${poker.matchmaking.bot-fallback-ms:1500}") long botFallbackMs,
+            @Value("${poker.matchmaking.bot-fallback-ms:3000}") long botFallbackMs,
             @Value("${poker.matchmaking.expiry-ms:30000}") long expiryMs
     ) {
         this.tableService = tableService;
@@ -115,7 +115,16 @@ public class MatchmakingService {
         tickets.put(ticket.id, ticket);
 
         try {
-            matchOrCreateSingle(ticket);
+            if (botFallbackMs <= 0 && conf.allowBotFallback) {
+                matchOrCreateSingle(ticket);
+            } else {
+                // Join an already-open waiting public table immediately if one exists;
+                // otherwise queue briefly so concurrent real players match together before bot fallback.
+                if (!tryJoinOpenWaitingTable(ticket)) {
+                    queues.computeIfAbsent(conf.queueKey(), ignored -> new ConcurrentLinkedQueue<>()).add(ticket.id);
+                    processQueues();
+                }
+            }
         } catch (RuntimeException ex) {
             refundTicket(ticket, "Match failed, entry returned");
             ticket.status = Status.EXPIRED;
@@ -194,6 +203,14 @@ public class MatchmakingService {
                 createMatch(group, true);
             }
 
+            if (waiting.size() >= 2 && waiting.stream().anyMatch(t ->
+                    t.config.allowBotFallback && Duration.between(t.createdAt, now).toMillis() >= botFallbackMs)) {
+                int groupSize = Math.min(target, waiting.size());
+                List<Ticket> group = new ArrayList<>(waiting.subList(0, groupSize));
+                waiting.subList(0, groupSize).clear();
+                createMatch(group, groupSize >= target);
+            }
+
             for (Ticket ticket : waiting) {
                 long elapsed = Duration.between(ticket.createdAt, now).toMillis();
                 if (ticket.config.allowBotFallback && elapsed >= botFallbackMs) {
@@ -208,7 +225,7 @@ public class MatchmakingService {
         }
     }
 
-    private void matchOrCreateSingle(Ticket ticket) {
+    private boolean tryJoinOpenWaitingTable(Ticket ticket) {
         var openTable = tableService.listTables().stream()
                 .filter(t -> !t.privateRoom())
                 .filter(t -> t.variant().equalsIgnoreCase(ticket.config.variant))
@@ -223,12 +240,18 @@ public class MatchmakingService {
                 seatWithEscrow(openTable.get().id(), ticket);
                 ticket.matchedTableId = openTable.get().id();
                 ticket.status = Status.MATCHED;
-                return;
+                return true;
             } catch (RuntimeException ex) {
                 log.debug("Could not join open table {}: {}", openTable.get().id(), ex.getMessage());
             }
         }
+        return false;
+    }
 
+    private void matchOrCreateSingle(Ticket ticket) {
+        if (tryJoinOpenWaitingTable(ticket)) {
+            return;
+        }
         createMatch(List.of(ticket), false);
     }
 
