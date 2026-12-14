@@ -1495,28 +1495,84 @@
 
   /* Neat straight card strip: below seats, with pos-right extending inward over the open right felt */
   .opponent-seat-pod.pos-top-left {
-    top: 13% !important;
+    top: 18% !important;
     left: 29% !important;
   }
 
   .opponent-seat-pod.pos-top-right {
-    top: 13% !important;
+    top: 18% !important;
     left: 69% !important;
   }
 
   .opponent-seat-pod.pos-left {
-    top: 44% !important;
+    top: 45% !important;
     left: 10% !important;
   }
 
   .opponent-seat-pod.pos-right {
-    top: 47% !important;
+    top: 48% !important;
     left: 91% !important;
   }
 
   .opponent-seat-pod.pos-bottom-right {
     top: 66% !important;
     left: 87% !important;
+  }
+
+  /* Keep mobile bottom bar compact so Fold / Call / All-In never clip off the right edge */
+  .bottom-control-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    column-gap: 6px !important;
+    padding: 5px 8px max(6px, env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .bottom-control-bar .bcb-tools {
+    gap: 4px;
+  }
+
+  .bottom-control-bar .bcb-tool {
+    padding: 4px 6px;
+    font-size: 10px;
+    gap: 3px;
+  }
+
+  .bottom-control-bar .bcb-player {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .bottom-control-bar .bcb-player-meta {
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .bottom-control-bar .bcb-player-name {
+    font-size: 11px;
+    max-width: 100%;
+  }
+
+  .bottom-control-bar .bcb-player-name > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .bottom-control-bar .bcb-player-stats {
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .bottom-control-bar .bcb-actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .bottom-control-bar .bcb-action {
+    min-height: 30px;
+    padding: 0 9px;
+    font-size: 11px;
+    gap: 4px;
+    white-space: nowrap;
   }
 
   /* During showdown on mobile, hide large opponent avatars to free vertical space so every card is unobstructed */
