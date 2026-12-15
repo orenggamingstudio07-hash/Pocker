@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft,
+  Check,
   ChevronDown,
   ChevronUp,
   Coins,
+  Copy,
   History as HistoryIcon,
   Layers,
   Play,
@@ -158,6 +160,33 @@ function explainHandOutcome(item: HandHistoryItem, viewerName: string): string {
   }
   const loserDetail = item.yourHandDescription ? `Your hand: ${item.yourHandDescription} · ` : ''
   return `${loserDetail}Winner: ${friendlyWinners || 'Opponent'} (${item.handDescription})`
+}
+
+function CopyIdChip({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+
+  const handleCopy = () => {
+    soundEngine.play('click')
+    void navigator.clipboard?.writeText(value).catch(() => undefined)
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1600)
+  }
+
+  return (
+    <span className="history-id-chip" title={`${label}: ${value}`}>
+      <span className="history-id-chip__label">{label}:</span>
+      <code className="history-id-chip__value">{value}</code>
+      <button
+        type="button"
+        className={`history-copy-btn${copied ? ' is-copied' : ''}`}
+        aria-label={`Copy ${label} ${value}`}
+        onClick={handleCopy}
+      >
+        {copied ? <Check size={12} /> : <Copy size={12} />}
+        <span>{copied ? 'Copied' : 'Copy'}</span>
+      </button>
+    </span>
+  )
 }
 
 function formatParticipantName(
@@ -539,11 +568,13 @@ export function HistoryPage() {
 
                       {isOpen && (
                         <div className="history-card-details">
-                          <div className="history-participants-title" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between' }}>
+                          <div className="history-participants-title" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span>Table Breakdown · Total Pot 🪙{formatChipCount(item.potAmount)}</span>
-                            <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'monospace' }}>
-                              Table ID: {safeTableId || '—'} · Round ID: {resolvedRoundId}
-                            </span>
+                          </div>
+                          <div className="history-id-row">
+                            {safeTableId && <CopyIdChip label="Table ID" value={safeTableId} />}
+                            {resolvedRoundId && <CopyIdChip label="Round ID" value={resolvedRoundId} />}
+                            {item.id && <CopyIdChip label="Hand ID" value={item.id} />}
                           </div>
                           {item.participants.map((p) => (
                             <div key={p.playerId} className="history-participant-row">
@@ -640,9 +671,14 @@ export function HistoryPage() {
                               currency: tx.currency || launch?.currency || 'INR',
                               lang: launch?.lang ?? 'en-IN',
                             })}
-                            {tx.gameId ? ` · Table/Round ID: ${tx.gameId}` : ''}
-                            {tx.idempotencyKey ? ` · Tx: ${tx.idempotencyKey}` : ''}
                           </div>
+                          {(tx.gameId || tx.idempotencyKey || tx.id) && (
+                            <div className="history-id-row">
+                              {tx.gameId && <CopyIdChip label="Table/Round ID" value={tx.gameId} />}
+                              {tx.idempotencyKey && <CopyIdChip label="Tx ID" value={tx.idempotencyKey} />}
+                              {tx.id && tx.id !== tx.idempotencyKey && <CopyIdChip label="Record ID" value={tx.id} />}
+                            </div>
+                          )}
                         </div>
                         <div className="history-card-right">
                           <span className={`history-net ${credit ? 'is-positive' : 'is-negative'}`}>

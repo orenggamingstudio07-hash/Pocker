@@ -218,7 +218,7 @@ public class WalletService {
         boolean refund = type != null && type.contains("REFUND");
         BigDecimal bet = debit || refund ? amount : BigDecimal.ZERO;
         BigDecimal win = debit || refund ? BigDecimal.ZERO : amount;
-        String gameType = refund ? "refund" : "spin";
+        String gameType = resolveOperatorGameType(type, debit, refund);
         String roundId = gameId == null || gameId.isBlank() ? key : gameId;
         OperatorTransfer confirmed = operatorTransferService.execute(
                 playerId, session, bet, win, gameType, key, roundId
@@ -241,6 +241,22 @@ public class WalletService {
         } catch (DuplicateKeyException ignored) {
             return transactionRepository.findByIdempotencyKey(key);
         }
+    }
+
+    private static String resolveOperatorGameType(String type, boolean debit, boolean refund) {
+        if (refund) {
+            return "refund";
+        }
+        if (debit) {
+            if (type != null && (type.contains("COMMISSION") || type.contains("RAKE"))) {
+                return "commission";
+            }
+            if (type != null && type.contains("TIP")) {
+                return "tip";
+            }
+            return "bet";
+        }
+        return "win";
     }
 
     private BigDecimal syncOperatorBalance(String playerId, OperatorSession session) {

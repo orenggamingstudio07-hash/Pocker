@@ -3,9 +3,17 @@ package com.poker.operations;
 import java.math.BigDecimal;
 import java.util.Locale;
 
-/** Operations wallet transfer modes shared across all poker variants. */
+/** Operations wallet transfer modes shared across all poker variants and the Operations Game Developer Guide. */
 public enum OperatorGameType {
+    BET("bet", 1),
+    WIN("win", 1),
     SPIN("spin", 1),
+    FREESPIN("freespin", 1),
+    BONUS("bonus", 1),
+    GAMBLE("gamble", 1),
+    GAMBLE_COLLECT("gamble_collect", 1),
+    TIP("tip", 1),
+    COMMISSION("commission", 1),
     REFUND("refund", 2);
 
     private final String wireName;
@@ -44,14 +52,27 @@ public enum OperatorGameType {
         if (bet == null || win == null || bet.signum() < 0 || win.signum() < 0) {
             throw new IllegalArgumentException("Wallet amounts must be non-negative.");
         }
-        if (this == REFUND) {
-            if (bet.signum() <= 0 || win.signum() != 0) {
-                throw new IllegalArgumentException("Refund transfer requires a positive bet amount and zero win.");
+        switch (this) {
+            case BET, TIP, COMMISSION, REFUND -> {
+                if (bet.signum() <= 0 || win.signum() != 0) {
+                    throw new IllegalArgumentException(wireName + " transfer requires a positive bet amount and zero win.");
+                }
             }
-            return;
-        }
-        if (bet.signum() == 0 && win.signum() == 0) {
-            throw new IllegalArgumentException("Wallet transfer requires a positive bet or win amount.");
+            case WIN, FREESPIN, BONUS -> {
+                if (bet.signum() != 0) {
+                    throw new IllegalArgumentException(wireName + " transfer requires zero bet amount.");
+                }
+            }
+            case GAMBLE_COLLECT -> {
+                if (bet.signum() != 0 || win.signum() <= 0) {
+                    throw new IllegalArgumentException("gamble_collect transfer requires zero bet and a positive win.");
+                }
+            }
+            case SPIN, GAMBLE -> {
+                if (bet.signum() == 0 && win.signum() == 0) {
+                    throw new IllegalArgumentException(wireName + " transfer requires a positive bet or win amount.");
+                }
+            }
         }
     }
 }

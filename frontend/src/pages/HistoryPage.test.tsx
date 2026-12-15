@@ -145,10 +145,14 @@ describe('HistoryPage', () => {
     expect(screen.getByText('+🪙420')).toBeInTheDocument()
     expect(screen.getAllByText('+🪙380').length).toBeGreaterThanOrEqual(2)
 
-    // Expand hand details cleanly
+    // Expand hand details cleanly and verify copy buttons for IDs
     await user.click(screen.getByRole('button', { name: /omaha night table/i }))
     expect(screen.getByText(/table breakdown/i)).toBeInTheDocument()
     expect(screen.getByText('Rohan')).toBeInTheDocument()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await user.click(screen.getByRole('button', { name: /copy table id t1/i }))
+    expect(writeText).toHaveBeenCalledWith('t1')
 
     // Filter by Won
     await user.click(screen.getByRole('button', { name: /^won$/i }))
@@ -158,9 +162,11 @@ describe('HistoryPage', () => {
       )
     })
 
-    // Switch to Wallet Buy-ins & Cash-outs tab
+    // Switch to Wallet Buy-ins & Cash-outs tab and verify Tx ID copy
     await user.click(screen.getByRole('tab', { name: /buy-ins & cash-outs/i }))
     expect(await screen.findByText('Table cash-out')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /copy tx id k-1/i }))
+    expect(writeText).toHaveBeenCalledWith('k-1')
   })
 
   it.each(['TEXAS_HOLDEM', 'OMAHA', 'PINEAPPLE', 'FIVE_CARD_DRAW', 'RAZZ'])(
