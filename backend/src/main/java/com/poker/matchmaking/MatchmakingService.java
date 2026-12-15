@@ -223,6 +223,12 @@ public class MatchmakingService {
                 }
             }
         }
+        long ticketTtlMs = Math.max(expiryMs, 30_000L) + 120_000L;
+        tickets.entrySet().removeIf(entry -> {
+            Ticket t = entry.getValue();
+            return t.status != Status.QUEUED && Duration.between(t.createdAt, now).toMillis() >= ticketTtlMs;
+        });
+        queues.entrySet().removeIf(entry -> entry.getValue().isEmpty());
     }
 
     private boolean tryJoinOpenWaitingTable(Ticket ticket) {

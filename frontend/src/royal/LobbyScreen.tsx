@@ -228,8 +228,14 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
   }, [])
 
   useEffect(() => {
-    void refreshWallet()
-    const timer = window.setInterval(() => void refreshWallet(), 10_000)
+    if (useAuthStore.getState().walletBalance == null) {
+      void refreshWallet()
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshWallet()
+      }
+    }, 30_000)
     return () => window.clearInterval(timer)
   }, [refreshWallet])
 

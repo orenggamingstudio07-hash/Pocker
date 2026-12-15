@@ -8,11 +8,23 @@ import { wsBrokerUrl } from '@/utils/env'
 import { newActionRequestId } from '@/utils/requestId'
 import { fetchWalletBalance } from '@/api/wallet'
 
+const WALLET_SETTLEMENT_EVENTS = new Set<string>([
+  'HAND_COMPLETED',
+  'POT_AWARDED',
+  'PLAYER_LEFT',
+  'TOURNAMENT_COMPLETED',
+])
+const WALLET_REFRESH_COOLDOWN_MS = 8_000
+
 let walletRefresh: Promise<unknown> | null = null
 let walletRefreshQueued = false
+let lastWalletRefreshAt = 0
 function refreshOperatorWallet(): void {
   if (!useAuthStore.getState().launch || useAuthStore.getState().sessionBlocked) return
+  const now = Date.now()
+  if (now - lastWalletRefreshAt < WALLET_REFRESH_COOLDOWN_MS) return
   if (walletRefresh) { walletRefreshQueued = true; return }
+  lastWalletRefreshAt = now
   walletRefresh = fetchWalletBalance().catch(() => undefined).finally(() => {
     walletRefresh = null
     if (walletRefreshQueued) { walletRefreshQueued = false; refreshOperatorWallet() }
@@ -33,7 +45,9 @@ function applyMessage(raw: IMessage): void {
   }
   if (payload.state) {
     useGameStore.getState().setGameState(payload.state)
-    refreshOperatorWallet()
+    if (WALLET_SETTLEMENT_EVENTS.has(payload.type)) {
+      refreshOperatorWallet()
+    }
   }
   if (payload.clock) useGameStore.getState().setBlindClock(payload.clock)
   if (payload.leaderboard) useGameStore.getState().setLeaderboard(payload.leaderboard)

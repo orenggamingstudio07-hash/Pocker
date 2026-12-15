@@ -44,4 +44,18 @@ class WalletControllerOperatorTest {
         order.verify(wallets).balanceOf("player");
         order.verify(wallets).getOrCreateWallet("player");
     }
+
+    @Test void blocksPlatformRevenueWithoutAdminKeyAndCapsGuestAddCash() {
+        WalletService wallets = mock(WalletService.class);
+        OperatorSessionRepository sessions = mock(OperatorSessionRepository.class);
+        Jwt jwt = mock(Jwt.class);
+        when(jwt.getSubject()).thenReturn("guest");
+        when(sessions.findByPlayerId("guest")).thenReturn(Optional.empty());
+        var controller = new WalletController(wallets, new WalletProperties(), sessions, "01234567890123456789012345678901");
+
+        assertEquals(403, assertThrows(ApiException.class, () -> controller.platformRevenue(null)).getStatus().value());
+        assertEquals(403, assertThrows(ApiException.class, () -> controller.platformRevenue("wrong")).getStatus().value());
+        assertEquals(400, assertThrows(ApiException.class, () -> controller.addCash(jwt, Map.of("amount", 999_999_999L))).getStatus().value());
+        verifyNoInteractions(wallets);
+    }
 }
