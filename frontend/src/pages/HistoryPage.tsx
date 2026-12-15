@@ -162,12 +162,46 @@ function explainHandOutcome(item: HandHistoryItem, viewerName: string): string {
   return `${loserDetail}Winner: ${friendlyWinners || 'Opponent'} (${item.handDescription})`
 }
 
+async function copyText(value: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return true
+    } catch {
+      // Fall through to execCommand fallback for HTTP / restricted iframes.
+    }
+  }
+  if (typeof document === 'undefined') return false
+  const area = document.createElement('textarea')
+  area.value = value
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.top = '-9999px'
+  area.style.left = '-9999px'
+  document.body.appendChild(area)
+  area.focus()
+  area.select()
+  area.setSelectionRange(0, value.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  } finally {
+    document.body.removeChild(area)
+  }
+  return ok
+}
+
 function CopyIdChip({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
 
-  const handleCopy = () => {
+  const handleCopy = async (event: React.MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
     soundEngine.play('click')
-    void navigator.clipboard?.writeText(value).catch(() => undefined)
+    const ok = await copyText(value)
+    if (!ok) return
     setCopied(true)
     window.setTimeout(() => setCopied(false), 1600)
   }
@@ -180,7 +214,7 @@ function CopyIdChip({ label, value }: { label: string; value: string }) {
         type="button"
         className={`history-copy-btn${copied ? ' is-copied' : ''}`}
         aria-label={`Copy ${label} ${value}`}
-        onClick={handleCopy}
+        onClick={(event) => void handleCopy(event)}
       >
         {copied ? <Check size={12} /> : <Copy size={12} />}
         <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -506,8 +540,6 @@ export function HistoryPage() {
                   const isOpen = expandedId === item.id
                   const safeTableId = item.tableId || ''
                   const resolvedRoundId = item.roundId || (safeTableId ? `${safeTableId}:${item.handNumber}` : item.id)
-                  const shortTableId = safeTableId ? safeTableId.slice(0, 8).toUpperCase() : '—'
-                  const shortRoundId = resolvedRoundId ? `${resolvedRoundId.slice(0, 8).toUpperCase()}:${item.handNumber}` : `#${item.handNumber}`
                   return (
                     <article key={item.id} className="history-card">
                       <button
@@ -528,11 +560,11 @@ export function HistoryPage() {
                             <span style={{ fontSize: 12, color: '#94a3b8' }}>
                               Hand #{item.handNumber} · Blinds {formatChipCount(item.smallBlind)}/{formatChipCount(item.bigBlind)} · {item.playerCount}P
                             </span>
-                            <span style={{ fontSize: 11, color: '#cbd5e1', fontFamily: 'monospace' }} title={`Table ID: ${safeTableId || 'N/A'}`}>
-                              Table: {shortTableId}
+                            <span style={{ fontSize: 11, color: '#cbd5e1', fontFamily: 'monospace', wordBreak: 'break-all' }} title={`Table ID: ${safeTableId || 'N/A'}`}>
+                              Table: {safeTableId || '—'}
                             </span>
-                            <span style={{ fontSize: 11, color: '#fbbf24', fontFamily: 'monospace' }} title={`Round ID: ${resolvedRoundId}`}>
-                              Round: {shortRoundId}
+                            <span style={{ fontSize: 11, color: '#fbbf24', fontFamily: 'monospace', wordBreak: 'break-all' }} title={`Round ID: ${resolvedRoundId}`}>
+                              Round: {resolvedRoundId}
                             </span>
                           </div>
 
