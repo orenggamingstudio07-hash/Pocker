@@ -30,6 +30,11 @@ public class DefaultTournamentService implements TournamentService {
             throw new IllegalArgumentException("Creator and tournament request are required.");
         }
         var pokerVariant = com.poker.game.variants.Variants.create(request.variant());
+        if ("RAZZ".equals(pokerVariant.getName())) {
+            throw new IllegalArgumentException(
+                    "RAZZ tournaments are disabled until Stud Razz tournament schedules are verified."
+            );
+        }
         if (request.seatsPerTable() < 2 || request.seatsPerTable() > pokerVariant.maxPlayers()) {
             throw new IllegalArgumentException(
                     pokerVariant.getName() + " tournaments support between 2 and " + pokerVariant.maxPlayers() + " seats per table."

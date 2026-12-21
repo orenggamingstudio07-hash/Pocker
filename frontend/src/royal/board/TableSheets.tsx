@@ -202,6 +202,10 @@ export function RankingsSheet({ variant, onClose }: { variant: string; onClose: 
             <span className="royal-history-type">Pairs</span>
             <span className="royal-history-detail">Any pair is worse than any five different cards</span>
           </li>
+          <li>
+            <span className="royal-history-type">Streets</span>
+            <span className="royal-history-detail">3rd: 2 down, 1 up (ante + bring-in) · 4th–6th: 1 up · 7th: 1 down · Fixed Limit</span>
+          </li>
         </ol>
       ) : (
         <ol className="royal-history-list royal-rank-list">

@@ -169,6 +169,16 @@ public final class TableMapper {
             boolean revealShowdown,
             Set<String> revealedIds
     ) {
+        return holeCardsForViewer(player, null, viewerId, revealShowdown, revealedIds);
+    }
+
+    static List<String> holeCardsForViewer(
+            PlayerState player,
+            String variant,
+            String viewerId,
+            boolean revealShowdown,
+            Set<String> revealedIds
+    ) {
         List<Card> holeCards = player.getHoleCards();
         if (holeCards.isEmpty()) {
             return List.of();
@@ -178,6 +188,13 @@ public final class TableMapper {
         }
         if (revealShowdown && revealedIds.contains(player.getPlayerId()) && !player.isFolded()) {
             return holeCards.stream().map(Card::code).toList();
+        }
+        if ("RAZZ".equals(variant) && !player.isFolded()) {
+            List<String> visible = new java.util.ArrayList<>(holeCards.size());
+            for (int i = 0; i < holeCards.size(); i++) {
+                visible.add(player.isCardExposed(i) ? holeCards.get(i).code() : HIDDEN);
+            }
+            return List.copyOf(visible);
         }
         return holeCards.stream().map(card -> HIDDEN).toList();
     }
@@ -209,7 +226,7 @@ public final class TableMapper {
                 player.isAllIn(),
                 player.getSeat() == state.getCurrentTurnSeat(),
                 player.isConnected(),
-                holeCardsForViewer(player, viewerId, revealShowdown, revealedIds)
+                holeCardsForViewer(player, state.getVariant(), viewerId, revealShowdown, revealedIds)
         );
     }
 }

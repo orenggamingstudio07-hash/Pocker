@@ -67,6 +67,11 @@ public class RazzVariant implements PokerVariant {
     }
 
     @Override
+    public int maxPlayers() {
+        return 7;
+    }
+
+    @Override
     public HandEvaluation evaluateHand(List<Card> holeCards, List<Card> communityCards) {
         if (holeCards == null || holeCards.size() < 5 || holeCards.size() > TOTAL_CARDS) {
             throw new IllegalArgumentException("Razz showdown requires 5 to 7 hole cards");

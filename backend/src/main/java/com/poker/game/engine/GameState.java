@@ -15,7 +15,7 @@ public final class GameState {
                            List<PlayerState.Snapshot> players, List<Card> communityCards, int currentBet,
                            int minimumRaise, int lastRaiseAmount, BettingRound bettingRound, List<GameEvent> events,
                            List<Payout> payouts, List<ShowdownResult> showdown, List<SidePot> sidePots, String foldWinnerId,
-                           int rakeAmount) {
+                           int rakeAmount, int studStreetBetsCount) {
         public Snapshot {
             players = List.copyOf(players); communityCards = List.copyOf(communityCards); events = List.copyOf(events);
             payouts = List.copyOf(payouts); showdown = List.copyOf(showdown); sidePots = List.copyOf(sidePots);
@@ -25,7 +25,7 @@ public final class GameState {
         return new Snapshot(gameId, variant, tableConfig, status, handNumber, dealerSeat, smallBlindSeat, bigBlindSeat,
                 currentTurnSeat, seats.values().stream().map(PlayerState::snapshot).toList(), communityCards,
                 currentBet, minimumRaise, lastRaiseAmount, bettingRound, events, payouts, showdown, sidePots,
-                foldWinnerId, rakeAmount);
+                foldWinnerId, rakeAmount, studStreetBetsCount);
     }
     void restoreFrom(Snapshot s) {
         if (!gameId.equals(s.gameId()) || !variant.equals(s.variant()) || !tableConfig.equals(s.tableConfig())) throw new IllegalArgumentException("Snapshot belongs to another game.");
@@ -36,7 +36,7 @@ public final class GameState {
         minimumRaise = s.minimumRaise(); lastRaiseAmount = s.lastRaiseAmount(); bettingRound = s.bettingRound();
         events.clear(); events.addAll(s.events()); payouts.clear(); payouts.addAll(s.payouts());
         showdown.clear(); showdown.addAll(s.showdown()); sidePots.clear(); sidePots.addAll(s.sidePots());
-        foldWinnerId = s.foldWinnerId(); rakeAmount = s.rakeAmount();
+        foldWinnerId = s.foldWinnerId(); rakeAmount = s.rakeAmount(); studStreetBetsCount = s.studStreetBetsCount();
     }
 
     private final String gameId;
@@ -60,6 +60,7 @@ public final class GameState {
     private final List<SidePot> sidePots = new ArrayList<>();
     private String foldWinnerId;
     private int rakeAmount;
+    private int studStreetBetsCount;
 
     public GameState(TableConfig tableConfig) {
         this(UUID.randomUUID().toString(), TexasHoldemVariant.NAME, tableConfig);
@@ -303,5 +304,13 @@ public final class GameState {
 
     void setFoldWinnerId(String foldWinnerId) {
         this.foldWinnerId = foldWinnerId;
+    }
+
+    public int getStudStreetBetsCount() {
+        return studStreetBetsCount;
+    }
+
+    void setStudStreetBetsCount(int studStreetBetsCount) {
+        this.studStreetBetsCount = studStreetBetsCount;
     }
 }

@@ -8,17 +8,26 @@ import java.util.Objects;
 
 public final class PlayerState {
     public record Snapshot(String playerId, String username, int seat, int chipStack, List<Card> holeCards,
+                           List<Boolean> cardExposed,
                            int betThisRound, int handContribution, boolean folded, boolean allIn,
                            boolean actedThisRound, boolean raiseAllowed, boolean connected, boolean drawCompleted) {
-        public Snapshot { holeCards = List.copyOf(holeCards); }
+        public Snapshot {
+            holeCards = List.copyOf(holeCards);
+            cardExposed = cardExposed == null ? List.of() : List.copyOf(cardExposed);
+        }
     }
     public Snapshot snapshot() {
-        return new Snapshot(playerId, username, seat, chipStack, holeCards, betThisRound, handContribution,
+        return new Snapshot(playerId, username, seat, chipStack, holeCards, cardExposed, betThisRound, handContribution,
                 folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted);
     }
     public static PlayerState restore(Snapshot s) {
         PlayerState p = new PlayerState(s.playerId(), s.username(), s.seat(), s.chipStack());
-        p.holeCards.addAll(s.holeCards()); p.betThisRound = s.betThisRound(); p.handContribution = s.handContribution();
+        p.holeCards.addAll(s.holeCards());
+        for (int i = 0; i < s.holeCards().size(); i++) {
+            boolean exposed = s.cardExposed() != null && i < s.cardExposed().size() && Boolean.TRUE.equals(s.cardExposed().get(i));
+            p.cardExposed.add(exposed);
+        }
+        p.betThisRound = s.betThisRound(); p.handContribution = s.handContribution();
         p.folded = s.folded(); p.allIn = s.allIn(); p.actedThisRound = s.actedThisRound();
         p.raiseAllowed = s.raiseAllowed(); p.connected = s.connected(); p.drawCompleted = s.drawCompleted();
         return p;
@@ -29,6 +38,7 @@ public final class PlayerState {
     private final int seat;
     private int chipStack;
     private final List<Card> holeCards = new ArrayList<>();
+    private final List<Boolean> cardExposed = new ArrayList<>();
     private int betThisRound;
     private int handContribution;
     private boolean folded;
@@ -122,7 +132,40 @@ public final class PlayerState {
     }
 
     void addHoleCard(Card card) {
+        addHoleCard(card, false);
+    }
+
+    void addHoleCard(Card card, boolean exposed) {
         holeCards.add(card);
+        cardExposed.add(exposed);
+    }
+
+    public boolean isCardExposed(int index) {
+        return index >= 0 && index < cardExposed.size() && Boolean.TRUE.equals(cardExposed.get(index));
+    }
+
+    public List<Card> exposedHoleCards() {
+        List<Card> exposed = new ArrayList<>();
+        for (int i = 0; i < holeCards.size(); i++) {
+            if (isCardExposed(i)) {
+                exposed.add(holeCards.get(i));
+            }
+        }
+        return List.copyOf(exposed);
+    }
+
+    void collectAnte(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Cannot collect a negative amount");
+        }
+        if (amount > chipStack) {
+            throw GameActionException.insufficientChips();
+        }
+        chipStack -= amount;
+        handContribution += amount;
+        if (chipStack == 0) {
+            allIn = true;
+        }
     }
 
     Card discardHoleCard(int index) {
@@ -188,6 +231,7 @@ public final class PlayerState {
 
     void resetForNewHand() {
         holeCards.clear();
+        cardExposed.clear();
         betThisRound = 0;
         handContribution = 0;
         folded = false;

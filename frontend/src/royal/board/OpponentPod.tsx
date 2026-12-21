@@ -82,7 +82,9 @@ export function OpponentPod({
   const isRightSide = placement ? placement[0] >= 65 : position === 'right' || position === 'top-right' || position === 'bottom-right'
   const holeCount = displayCount ?? player.holeCards.length
   const fanSize = Math.min(5, Math.max(0, holeCount))
-  const showFaces = revealed.length > 0 && displayCount === undefined
+  const hasExposedCards = !folded && displayCount === undefined && player.holeCards.some((c) => c !== 'HIDDEN')
+  const showFaces = (revealed.length > 0 || hasExposedCards) && displayCount === undefined
+  const faceCards = revealed.length > 0 ? revealed : player.holeCards
 
   const badge = eliminated ? { label: 'ELIMINATED', tone: 'out' } : winner
     ? { label: 'WON', tone: 'won' }
@@ -191,10 +193,10 @@ export function OpponentPod({
 
         {showFaces ? (
           <div
-            className={`royal-showdown-cards royal-seat-cards${revealed.length >= 4 ? ' royal-showdown-cards--multi' : ''}${revealed.length >= 5 ? ' royal-showdown-cards--wrap' : ''}${headsUp ? ' royal-showdown-cards--heads-up' : ''}`}
+            className={`royal-showdown-cards royal-seat-cards${faceCards.length >= 4 ? ' royal-showdown-cards--multi' : ''}${faceCards.length >= 5 ? ' royal-showdown-cards--wrap' : ''}${headsUp ? ' royal-showdown-cards--heads-up' : ''}`}
             title={`${name}'s cards`}
           >
-            {revealed.map((code, index) => (
+            {faceCards.map((code, index) => (
               <RoyalCard key={`${code}-${index}`} code={code} size="normal" />
             ))}
           </div>

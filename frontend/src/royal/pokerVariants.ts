@@ -10,10 +10,10 @@ export type PokerVariantArt = {
 
 export const POKER_VARIANT_ART: PokerVariantArt[] = [
   { id: 'TEXAS_HOLDEM', title: "Hold'em", subtitle: 'Texas Poker', theme: 'emerald', cards: ['A♠', 'A♥'], image: '/cards/texas_holdem.png', tagline: '2 hole cards · 5 on the board' },
-  { id: 'OMAHA', title: 'Omaha', subtitle: 'Poker', theme: 'crimson', cards: ['A♠', 'K♥', 'Q♦', 'J♠'], image: '/cards/omaha.png', tagline: '4 hole cards · use exactly 2' },
-  { id: 'PINEAPPLE', title: 'Pineapple', subtitle: 'Poker', theme: 'amber', cards: ['Q♠', 'Q♥', '9♦'], image: '/cards/pineapple.png', tagline: '3 hole cards · discard 1' },
+  { id: 'OMAHA', title: 'Omaha', subtitle: 'No-Limit', theme: 'crimson', cards: ['A♠', 'K♥', 'Q♦', 'J♠'], image: '/cards/omaha.png', tagline: 'No-Limit · 4 hole cards · use 2' },
+  { id: 'PINEAPPLE', title: 'Pineapple', subtitle: 'Poker', theme: 'amber', cards: ['Q♠', 'Q♥', '9♦'], image: '/cards/pineapple.png', tagline: '3 hole cards · discard 1 pre-flop' },
   { id: 'FIVE_CARD_DRAW', title: '5 Card', subtitle: 'Draw Poker', theme: 'sapphire', cards: ['10♦', 'J♠', 'Q♥', 'K♣', 'A♥'], image: '/cards/five_card_draw.png', tagline: 'Bet · draw · bet · showdown' },
-  { id: 'RAZZ', title: 'Razz', subtitle: 'Lowball Stud', theme: 'violet', cards: ['A♠', '2♥', '3♦', '4♣', '5♠'], image: '/cards/razz.png', tagline: 'Lowest five cards win' },
+  { id: 'RAZZ', title: 'Razz', subtitle: '7-Card Stud', theme: 'violet', cards: ['A♠', '2♥', '3♦', '4♣', '5♠'], image: '/cards/razz.png', tagline: 'Fixed Limit · lowest 5 win' },
 ]
 
 /** Blinds and buy-in move together, starting from ₹10 entry. */

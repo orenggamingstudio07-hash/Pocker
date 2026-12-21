@@ -237,6 +237,10 @@ public class TexasHoldemEngine {
         }
 
         moveDealerButton(eligible);
+        if (variant.requiresStudStreets()) {
+            startStudHand(eligible);
+            return;
+        }
         assignBlinds(eligible);
         dealHoleCards(eligible);
         postAntes(eligible);
@@ -244,17 +248,6 @@ public class TexasHoldemEngine {
         state.addEvent("HAND_STARTED", "Hand " + state.getHandNumber());
         if (variant.requiresDiscardBeforeFlop()) {
             beginDiscardPhase(eligible);
-            return;
-        }
-        if (variant.requiresStudStreets()) {
-            beginBettingRound(BettingRound.THIRD_STREET, GameStatus.THIRD_STREET, true);
-            int first = turnManager.firstToActPreFlop(state);
-            state.setCurrentTurnSeat(first);
-            if (turnManager.playersStillContending(state) <= 1) {
-                winByFold();
-            } else if (first < 0 || turnManager.bettingRoundComplete(state) || shouldRunOutBoard()) {
-                advanceFromCompletedRound();
-            }
             return;
         }
         beginBettingRound(BettingRound.PRE_FLOP, GameStatus.PRE_FLOP, true);
@@ -322,6 +315,9 @@ public class TexasHoldemEngine {
         }
         if (!state.isBettingActive()) {
             return LegalActions.none();
+        }
+        if (variant.requiresStudStreets()) {
+            return studLegalActions(player);
         }
         int callAmount = Math.max(0, state.getCurrentBet() - player.getBetThisRound());
         int maxTo = player.getBetThisRound() + player.getChipStack();
@@ -589,6 +585,10 @@ public class TexasHoldemEngine {
     }
 
     private void putRaise(PlayerState player, int toAmount, boolean openingBet) {
+        if (variant.requiresStudStreets()) {
+            putStudRaise(player, toAmount, openingBet);
+            return;
+        }
         int needed = toAmount - player.getBetThisRound();
         if (needed <= 0) {
             throw GameActionException.invalidRaise("Amount must increase the bet.");
@@ -698,28 +698,46 @@ public class TexasHoldemEngine {
     }
 
     private void dealStudCardAndBet(BettingRound round, GameStatus status) {
-        dealOneStudCardToContenders();
+        dealOneStudCardToContenders(round);
         state.addEvent("STUD_DEAL", "Dealt to " + cardsDealtLabel() + " cards");
         beginBettingRound(round, status, false);
-        continueOrSkipBetting();
+        state.setStudStreetBetsCount(0);
+        int streetBet = StudRazzRules.streetBet(config, round);
+        state.setLastRaiseAmount(streetBet);
+        state.setMinimumRaise(streetBet);
+        if (shouldRunOutBoard() || turnManager.bettingRoundComplete(state)) {
+            advanceFromCompletedRound();
+            return;
+        }
+        int first = StudRazzRules.firstToActAfterThirdStreet(state, turnManager);
+        state.setCurrentTurnSeat(first);
+        if (first < 0) {
+            advanceFromCompletedRound();
+        }
     }
 
     private void runOutRemainingStudCards() {
+        BettingRound[] order = {
+                BettingRound.FOURTH_STREET, BettingRound.FIFTH_STREET, BettingRound.SIXTH_STREET, BettingRound.SEVENTH_STREET
+        };
         int target = variant.studTotalCards();
-        while (true) {
+        for (BettingRound round : order) {
             List<PlayerState> needing = state.getPlayers().stream()
                     .filter(player -> !player.isFolded() && player.isInHand() && player.getHoleCards().size() < target)
                     .toList();
-            if (needing.isEmpty()) {
+            if (needing.isEmpty() || !state.getCommunityCards().isEmpty()) {
                 break;
             }
-            dealOneStudCardToContenders();
-            state.addEvent("STUD_DEAL", "Run out to " + cardsDealtLabel() + " cards");
+            if (round.ordinal() > state.getBettingRound().ordinal()) {
+                dealOneStudCardToContenders(round);
+                state.setBettingRound(round);
+                state.addEvent("STUD_DEAL", "Run out to " + cardsDealtLabel() + " cards");
+            }
         }
         state.setCurrentTurnSeat(-1);
     }
 
-    private void dealOneStudCardToContenders() {
+    private void dealOneStudCardToContenders(BettingRound round) {
         List<PlayerState> contenders = state.getPlayers().stream()
                 .filter(player -> !player.isFolded() && player.isInHand())
                 .sorted((a, b) -> Integer.compare(a.getSeat(), b.getSeat()))
@@ -727,16 +745,150 @@ public class TexasHoldemEngine {
         if (contenders.isEmpty()) {
             return;
         }
+        int streetsLeft = switch (round) {
+            case FOURTH_STREET -> 4;
+            case FIFTH_STREET -> 3;
+            case SIXTH_STREET -> 2;
+            case SEVENTH_STREET -> 1;
+            default -> 1;
+        };
+        if (deck.remainingCards() >= contenders.size() * streetsLeft + streetsLeft) {
+            deck.draw(); // Burn 1 card before each street when deck has burn capacity
+        }
+        boolean exposed = round != BettingRound.SEVENTH_STREET;
+        if (round == BettingRound.SEVENTH_STREET && deck.remainingCards() < contenders.size()) {
+            state.addCommunityCards(List.of(deck.draw()));
+            state.addEvent("STUD_SHARED_7TH", "Shared 7th street community card dealt");
+            return;
+        }
         int firstSeat = turnManager.nextSeat(state, state.getDealerSeat(), contenders::contains);
         int seat = firstSeat;
         for (int i = 0; i < contenders.size(); i++) {
             PlayerState player = state.playerAt(seat);
             if (player.getHoleCards().size() < variant.studTotalCards()) {
-                player.addHoleCard(deck.draw());
+                player.addHoleCard(deck.draw(), exposed);
             }
             if (i < contenders.size() - 1) {
                 seat = turnManager.nextSeat(state, seat, contenders::contains);
             }
+        }
+    }
+
+    private void startStudHand(List<PlayerState> eligible) {
+        state.setSmallBlindSeat(-1);
+        state.setBigBlindSeat(-1);
+        int ante = StudRazzRules.anteAmount(config);
+        for (PlayerState player : eligible) {
+            player.collectAnte(Math.min(ante, player.getChipStack()));
+        }
+        state.addEvent("ANTES_POSTED", "Ante " + ante);
+
+        int firstSeat = turnManager.nextSeat(state, state.getDealerSeat(), eligible::contains);
+        for (int cardIdx = 0; cardIdx < 3; cardIdx++) {
+            boolean exposed = cardIdx == 2;
+            int seat = firstSeat;
+            for (int i = 0; i < eligible.size(); i++) {
+                state.playerAt(seat).addHoleCard(deck.draw(), exposed);
+                if (i < eligible.size() - 1) {
+                    seat = turnManager.nextSeat(state, seat, eligible::contains);
+                }
+            }
+        }
+        state.addEvent("CARDS_DEALT", "3rd Street dealt (2 down, 1 up)");
+
+        PlayerState bringInPlayer = StudRazzRules.findBringInPlayer(eligible);
+        int bringIn = StudRazzRules.bringInAmount(config);
+        int posted = Math.min(bringIn, bringInPlayer.getChipStack());
+        potManager.collectBet(bringInPlayer, posted);
+        int smallBet = StudRazzRules.smallBet(config);
+        state.setCurrentBet(posted);
+        state.setLastRaiseAmount(smallBet);
+        state.setMinimumRaise(smallBet);
+        state.setStudStreetBetsCount(0);
+        state.addEvent("HAND_STARTED", "Hand " + state.getHandNumber());
+        state.addEvent("BRING_IN", bringInPlayer.getUsername() + " posted bring-in " + posted);
+
+        beginBettingRound(BettingRound.THIRD_STREET, GameStatus.THIRD_STREET, true);
+        int first = turnManager.nextSeat(state, bringInPlayer.getSeat(), PlayerState::canAct);
+        state.setCurrentTurnSeat(first);
+        if (turnManager.playersStillContending(state) <= 1) {
+            winByFold();
+        } else if (first < 0 || turnManager.bettingRoundComplete(state) || shouldRunOutBoard()) {
+            advanceFromCompletedRound();
+        }
+    }
+
+    private LegalActions studLegalActions(PlayerState player) {
+        int streetBet = StudRazzRules.streetBet(config, state.getBettingRound());
+        int callAmount = Math.max(0, state.getCurrentBet() - player.getBetThisRound());
+        int allInTo = player.getBetThisRound() + player.getChipStack();
+        Set<ActionType> actions = EnumSet.noneOf(ActionType.class);
+        actions.add(ActionType.FOLD);
+        boolean canCap = state.getStudStreetBetsCount() < StudRazzRules.MAX_BETS_PER_STREET;
+
+        if (callAmount == 0) {
+            actions.add(ActionType.CHECK);
+            if (player.getChipStack() > 0) {
+                actions.add(ActionType.ALL_IN);
+                if (canCap && allInTo >= streetBet) {
+                    actions.add(ActionType.BET);
+                }
+            }
+            int betTo = Math.min(allInTo, streetBet);
+            return new LegalActions(actions, 0, betTo, betTo);
+        }
+
+        actions.add(ActionType.CALL);
+        boolean isBringInOpen = state.getBettingRound() == BettingRound.THIRD_STREET && state.getCurrentBet() < streetBet;
+        int targetRaiseTo = isBringInOpen ? streetBet : state.getCurrentBet() + streetBet;
+        boolean allInIsRaise = allInTo > state.getCurrentBet();
+        if (player.getChipStack() > 0 && (player.isRaiseAllowed() || !allInIsRaise) && (canCap || !allInIsRaise)) {
+            actions.add(ActionType.ALL_IN);
+        }
+        if (canCap && player.isRaiseAllowed() && player.getChipStack() > callAmount && allInTo >= targetRaiseTo) {
+            actions.add(ActionType.RAISE);
+        }
+        int minTo = Math.min(allInTo, targetRaiseTo);
+        int maxTo = actions.contains(ActionType.RAISE) ? targetRaiseTo : allInTo;
+        return new LegalActions(actions, callAmount, minTo, maxTo);
+    }
+
+    private void putStudRaise(PlayerState player, int toAmount, boolean openingBet) {
+        int needed = toAmount - player.getBetThisRound();
+        if (needed <= 0) {
+            throw GameActionException.invalidRaise("Amount must increase the bet.");
+        }
+        if (needed > player.getChipStack()) {
+            throw GameActionException.insufficientChips();
+        }
+        int streetBet = StudRazzRules.streetBet(config, state.getBettingRound());
+        boolean isBringInCompletion = !openingBet
+                && state.getBettingRound() == BettingRound.THIRD_STREET
+                && state.getCurrentBet() < streetBet;
+        int expectedTo = (openingBet || isBringInCompletion) ? streetBet : state.getCurrentBet() + streetBet;
+        boolean shortAllIn = needed == player.getChipStack();
+
+        if (!shortAllIn) {
+            if (state.getStudStreetBetsCount() >= StudRazzRules.MAX_BETS_PER_STREET) {
+                throw GameActionException.invalidRaise("Street raise cap reached.");
+            }
+            if (toAmount != expectedTo) {
+                throw GameActionException.invalidRaise("Fixed-limit bet/raise must be to " + expectedTo + ".");
+            }
+        } else if (toAmount > expectedTo && state.getStudStreetBetsCount() >= StudRazzRules.MAX_BETS_PER_STREET) {
+            throw GameActionException.invalidRaise("Street raise cap reached.");
+        }
+
+        potManager.collectBet(player, needed);
+        int previousBet = state.getCurrentBet();
+        state.setCurrentBet(toAmount);
+        if (toAmount >= expectedTo) {
+            state.setStudStreetBetsCount(state.getStudStreetBetsCount() + 1);
+            state.setLastRaiseAmount(streetBet);
+            state.setMinimumRaise(streetBet);
+            reopenAction(player);
+        } else {
+            reopenForUnmatchedOnly(player, previousBet);
         }
     }
 
