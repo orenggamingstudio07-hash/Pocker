@@ -307,7 +307,12 @@ public class TableService {
 
         int smallBlind = valueOr(request.smallBlind(), tableProperties.getSmallBlind());
         int bigBlind = valueOr(request.bigBlind(), tableProperties.getBigBlind());
-        int maxPlayers = valueOr(request.maxPlayers(), tableProperties.getMaxPlayers());
+        int maxPlayers = valueOr(request.maxPlayers(), Math.min(tableProperties.getMaxPlayers(), pokerVariant.maxPlayers()));
+        if (maxPlayers < 2 || maxPlayers > pokerVariant.maxPlayers()) {
+            throw new InvalidGameActionException(
+                    pokerVariant.getName() + " supports between 2 and " + pokerVariant.maxPlayers() + " players."
+            );
+        }
         int startingChips = valueOr(request.startingChips(), tableProperties.getStartingChips());
         int maxDrawCount = tableProperties.getMaxDrawCount();
         TableConfig config;

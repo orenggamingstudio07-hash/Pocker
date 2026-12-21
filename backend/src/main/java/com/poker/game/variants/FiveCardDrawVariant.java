@@ -61,6 +61,11 @@ public class FiveCardDrawVariant implements PokerVariant {
     }
 
     @Override
+    public int maxPlayers() {
+        return 6;
+    }
+
+    @Override
     public HandEvaluation evaluateHand(List<Card> holeCards, List<Card> communityCards) {
         if (holeCards == null || holeCards.size() != getInitialHoleCards()) {
             throw new IllegalArgumentException("5-Card Draw showdown requires 5 hole cards");

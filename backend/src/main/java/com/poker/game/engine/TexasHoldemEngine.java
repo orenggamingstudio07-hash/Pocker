@@ -441,12 +441,18 @@ public class TexasHoldemEngine {
         if (indices.size() > config.maxDrawCount()) {
             throw GameActionException.invalid("You may discard at most " + config.maxDrawCount() + " cards.");
         }
+        int availableReplacements = deck.remainingCards() + discardPile.size();
+        if (availableReplacements < indices.size()) {
+            throw GameActionException.invalid(
+                    "Not enough replacement cards in deck and discard pile (" + availableReplacements
+                            + " available, " + indices.size() + " requested)."
+            );
+        }
         List<Card> removed = new ArrayList<>();
         List<Integer> descending = indices.stream().sorted((a, b) -> Integer.compare(b, a)).toList();
         for (int index : descending) {
             removed.add(actor.discardHoleCard(index));
         }
-        int discardEnd = removed.size();
         for (int i = 0; i < removed.size(); i++) {
             if (deck.remainingCards() == 0 && !discardPile.isEmpty()) {
                 Collections.shuffle(discardPile, random);
@@ -454,15 +460,10 @@ public class TexasHoldemEngine {
                 discardPile.clear();
                 state.addEvent("DECK_RESHUFFLED", "Discarded cards reshuffled into draw deck");
             }
-            if (deck.remainingCards() == 0) {
-                Collections.shuffle(removed, random);
-                deck.addCards(removed.subList(i, removed.size()));
-                discardEnd = Math.min(discardEnd, i);
-            }
             actor.addHoleCard(deck.draw());
         }
-        if (discardEnd > 0) {
-            discardPile.addAll(removed.subList(0, discardEnd));
+        if (!removed.isEmpty()) {
+            discardPile.addAll(removed);
         }
         actor.markDrawCompleted();
         if (removed.isEmpty()) {

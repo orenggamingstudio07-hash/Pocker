@@ -41,4 +41,9 @@ public interface PokerVariant {
     default int studTotalCards() {
         return getInitialHoleCards();
     }
+
+    /** Maximum number of seated players supported by this variant. */
+    default int maxPlayers() {
+        return 10;
+    }
 }

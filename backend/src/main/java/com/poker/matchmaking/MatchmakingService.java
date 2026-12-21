@@ -8,6 +8,9 @@ import com.poker.dto.MatchmakingTicketResponse;
 import com.poker.dto.TableDetailResponse;
 import com.poker.exception.ApiException;
 import com.poker.exception.ErrorCodes;
+import com.poker.exception.InvalidGameActionException;
+import com.poker.game.variants.PokerVariant;
+import com.poker.game.variants.Variants;
 import com.poker.service.TableService;
 import com.poker.wallet.StakeEscrowService;
 import jakarta.annotation.PostConstruct;
@@ -311,12 +314,24 @@ public class MatchmakingService {
         String variant = request.variant() == null || request.variant().isBlank()
                 ? "TEXAS_HOLDEM"
                 : request.variant().trim().toUpperCase(Locale.ROOT);
+        PokerVariant pokerVariant;
+        try {
+            pokerVariant = Variants.create(variant);
+        } catch (IllegalArgumentException ex) {
+            throw new InvalidGameActionException(ex.getMessage());
+        }
         int smallBlind = valueOr(request.smallBlind(), 10);
         int bigBlind = valueOr(request.bigBlind(), 20);
-        int maxPlayers = Math.max(2, Math.min(10, valueOr(request.maxPlayers(), 6)));
+        int variantMax = pokerVariant.maxPlayers();
+        if (request.maxPlayers() != null && (request.maxPlayers() < 2 || request.maxPlayers() > variantMax)) {
+            throw new InvalidGameActionException(
+                    pokerVariant.getName() + " supports between 2 and " + variantMax + " players."
+            );
+        }
+        int maxPlayers = Math.max(2, Math.min(variantMax, valueOr(request.maxPlayers(), Math.min(6, variantMax))));
         int startingChips = valueOr(request.startingChips(), 1000);
         boolean allowBots = request.allowBotFallback() == null || request.allowBotFallback();
-        return new Config(variant, smallBlind, bigBlind, maxPlayers, startingChips, allowBots);
+        return new Config(pokerVariant.getName(), smallBlind, bigBlind, maxPlayers, startingChips, allowBots);
     }
 
     private static int valueOr(Integer value, int fallback) {

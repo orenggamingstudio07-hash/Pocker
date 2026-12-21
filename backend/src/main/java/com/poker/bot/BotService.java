@@ -88,8 +88,12 @@ public class BotService {
 
         // A solo player gets a full table, but bots arrive one at a time like real players
         // joining a lobby. Each join publishes PLAYER_JOINED, which schedules the next arrival.
-        int targetBots = Math.max(1, table.getMaxPlayers() - Math.toIntExact(humans));
-        if (bots < targetBots && seated.size() < table.getMaxPlayers()) {
+        int effectiveMaxPlayers = Math.min(
+                table.getMaxPlayers(),
+                com.poker.game.variants.Variants.create(table.getVariant()).maxPlayers()
+        );
+        int targetBots = Math.max(1, effectiveMaxPlayers - Math.toIntExact(humans));
+        if (bots < targetBots && seated.size() < effectiveMaxPlayers) {
             User bot = acquireBotUser();
             try {
                 tableService.joinTable(tableId, bot.getId(), new JoinTableRequest(null));

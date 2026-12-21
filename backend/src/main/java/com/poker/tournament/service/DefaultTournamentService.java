@@ -29,6 +29,12 @@ public class DefaultTournamentService implements TournamentService {
         if (creatorId == null || request == null) {
             throw new IllegalArgumentException("Creator and tournament request are required.");
         }
+        var pokerVariant = com.poker.game.variants.Variants.create(request.variant());
+        if (request.seatsPerTable() < 2 || request.seatsPerTable() > pokerVariant.maxPlayers()) {
+            throw new IllegalArgumentException(
+                    pokerVariant.getName() + " tournaments support between 2 and " + pokerVariant.maxPlayers() + " seats per table."
+            );
+        }
         Tournament tournament = new Tournament(
                 request.name().trim(), request.description(), request.banner(), request.startMode(), request.tableMode(),
                 request.visibility(), request.maximumEntrants(), request.minimumEntrants(), request.seatsPerTable(),
