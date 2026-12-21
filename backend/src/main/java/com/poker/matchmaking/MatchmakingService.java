@@ -78,8 +78,11 @@ public class MatchmakingService {
     }
 
     public MatchmakingTicketResponse enqueue(UUID userId, MatchmakingRequest request) {
+        String requestedVariant = request.variant() == null || request.variant().isBlank()
+                ? "TEXAS_HOLDEM"
+                : request.variant().trim().toUpperCase(Locale.ROOT);
+        instanceProperties.assertSupportsVariant(requestedVariant);
         Config conf = config(request);
-        instanceProperties.assertSupportsVariant(conf.variant());
         var seated = tableService.seatedTableId(userId);
         if (seated.isPresent()) {
             boolean shouldResume = true;

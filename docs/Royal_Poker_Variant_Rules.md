@@ -8,16 +8,15 @@ variants: Texas Hold'em, Omaha, Pineapple, 5-Card Draw and Razz.
 
 ## 1. Quick comparison
 
-| Variant | Private cards | Shared (board) cards | Betting rounds | Special step | Winner |
+| Variant | Private / Exposed cards | Shared (board) cards | Betting rounds | Special step | Winner |
 | --- | --- | --- | --- | --- | --- |
-| Texas Hold'em | 2 | 5 | 4 | — | Best 5 of 7 cards (high) |
-| Omaha | 4 | 5 | 4 | — | Best 5 using **exactly 2** private + **exactly 3** board cards (high) |
-| Pineapple | 3 → 2 | 5 | 4 | Throw away 1 private card before betting starts | Best 5 of 7 cards (high) |
-| 5-Card Draw | 5 | 0 | 2 | Swap 0–5 cards after the first betting round | Best 5-card hand (high) |
-| Razz | 3 → 7 | 0 | 5 | One more private card each street | **Lowest** 5 of 7 cards |
+| Texas Hold'em | 2 private | 5 | 4 (No-Limit) | — | Best 5 of 7 cards (high) |
+| Omaha (No-Limit) | 4 private | 5 | 4 (No-Limit) | — | Best 5 using **exactly 2** private + **exactly 3** board cards (high) |
+| Pineapple (Pre-Flop Discard) | 3 → 2 private | 5 | 4 (No-Limit) | Mandatory 1-card discard **before** pre-flop betting | Best 5 of 7 cards (high) |
+| 5-Card Draw (2–6 players) | 5 private | 0 | 2 (No-Limit) | Swap 0–5 cards after the first betting round | Best 5-card hand (high) |
+| Razz (7-Card Stud) | 2 down + 1 up → 7 (3 down, 4 up) | 0 | 5 (Fixed Limit) | Ante + Bring-in; exposed low-board acts first (4th–7th) | **Lowest** 5 of 7 cards (Ace-to-Five) |
 
-All variants use the same betting style (**No-Limit**), the same blinds, the same 30-second turn
-timer and the same showdown/side-pot rules described in section 2.
+Hold'em, No-Limit Omaha, Pineapple, and 5-Card Draw use **No-Limit** betting with SB/BB blinds, a 30-second turn timer, and standard side-pot/uncalled-bet rules. **Razz** uses **Fixed Limit** 7-Card Stud rules (Ante + Bring-in, small bet on 3rd/4th Street, big bet on 5th–7th Street, 4-bet cap per street).
 
 ---
 
