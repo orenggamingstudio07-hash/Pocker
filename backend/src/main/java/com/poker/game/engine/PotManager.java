@@ -12,6 +12,78 @@ import java.util.TreeSet;
 
 public class PotManager {
 
+    public record PotBreakdown(List<SidePot> contestedPots, Payout uncalledRefund, int contestedTotal) {
+        public PotBreakdown {
+            contestedPots = List.copyOf(contestedPots);
+        }
+    }
+
+    public PotBreakdown analyzePots(Iterable<PlayerState> players) {
+        List<PlayerState> contributors = new ArrayList<>();
+        for (PlayerState player : players) {
+            if (player.getHandContribution() > 0) {
+                contributors.add(player);
+            }
+        }
+        if (contributors.isEmpty()) {
+            return new PotBreakdown(List.of(), null, 0);
+        }
+
+        PlayerState highestPlayer = null;
+        int max1 = 0;
+        int max2 = 0;
+        for (PlayerState player : contributors) {
+            int c = player.getHandContribution();
+            if (c > max1) {
+                max2 = max1;
+                max1 = c;
+                highestPlayer = player;
+            } else if (c > max2) {
+                max2 = c;
+            }
+        }
+
+        Payout uncalledRefund = null;
+        if (highestPlayer != null && max1 > max2) {
+            uncalledRefund = new Payout(highestPlayer.getPlayerId(), max1 - max2);
+        }
+
+        if (max2 <= 0) {
+            return new PotBreakdown(List.of(), uncalledRefund, 0);
+        }
+
+        final int matchedCap = max2;
+        TreeSet<Integer> levels = new TreeSet<>();
+        for (PlayerState player : contributors) {
+            int matched = Math.min(player.getHandContribution(), matchedCap);
+            if (matched > 0) {
+                levels.add(matched);
+            }
+        }
+
+        List<SidePot> pots = new ArrayList<>();
+        int previous = 0;
+        int contestedTotal = 0;
+        for (int level : levels) {
+            int layer = level - previous;
+            List<PlayerState> involved = contributors.stream()
+                    .filter(player -> Math.min(player.getHandContribution(), matchedCap) >= level)
+                    .toList();
+            int amount = layer * involved.size();
+            if (amount == 0) {
+                continue;
+            }
+            List<String> eligible = involved.stream()
+                    .filter(player -> !player.isFolded())
+                    .map(PlayerState::getPlayerId)
+                    .toList();
+            pots.add(new SidePot(amount, eligible));
+            contestedTotal += amount;
+            previous = level;
+        }
+        return new PotBreakdown(mergeIdenticalEligibility(pots), uncalledRefund, contestedTotal);
+    }
+
     public int collectBet(PlayerState player, int amount) {
         Objects.requireNonNull(player, "player is required");
         player.collect(amount);

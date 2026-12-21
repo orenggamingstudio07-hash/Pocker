@@ -834,8 +834,11 @@ public class TexasHoldemEngine {
         state.setFoldWinnerId(winner.getPlayerId());
         state.setCurrentTurnSeat(-1);
         state.addEvent("PLAYER_WON_BY_FOLD", winner.getUsername() + " wins uncontested");
-        List<Payout> payouts = potManager.awardEntirePot(state.getPlayers(), winner.getPlayerId());
-        applyPayouts(payouts);
+        PotManager.PotBreakdown breakdown = potManager.analyzePots(state.getPlayers());
+        List<Payout> contestedPayouts = breakdown.contestedTotal() > 0
+                ? List.of(new Payout(winner.getPlayerId(), breakdown.contestedTotal()))
+                : List.of();
+        applyPayouts(contestedPayouts, breakdown.uncalledRefund());
     }
 
     private void showdown() {
@@ -852,29 +855,40 @@ public class TexasHoldemEngine {
             results.add(new ShowdownResult(player.getPlayerId(), player.getHoleCards(), evaluation));
         }
         state.setShowdown(results);
-        List<SidePot> pots = potManager.calculateSidePots(state.getPlayers());
-        state.setSidePots(pots);
+        PotManager.PotBreakdown breakdown = potManager.analyzePots(state.getPlayers());
+        state.setSidePots(breakdown.contestedPots());
         List<Payout> payouts = potManager.distributePot(
-                pots,
+                breakdown.contestedPots(),
                 evaluations,
                 turnManager.clockwiseIdsFromLeftOfDealer(state)
         );
         state.addEvent("SHOWDOWN", "Hands revealed");
-        applyPayouts(payouts);
+        applyPayouts(payouts, breakdown.uncalledRefund());
     }
 
-    private void applyPayouts(List<Payout> rawPayouts) {
+    private void applyPayouts(List<Payout> rawContestedPayouts, Payout uncalledRefund) {
         state.setStatus(GameStatus.PAYOUT);
-        List<Payout> payouts = deductRake(rawPayouts);
+        Map<String, Integer> combinedPayouts = new LinkedHashMap<>();
+        if (uncalledRefund != null && uncalledRefund.amount() > 0) {
+            PlayerState uncalledPlayer = requirePlayer(uncalledRefund.playerId());
+            uncalledPlayer.credit(uncalledRefund.amount());
+            combinedPayouts.merge(uncalledRefund.playerId(), uncalledRefund.amount(), Integer::sum);
+            state.addEvent("UNCALLED_BET_REFUND", uncalledPlayer.getUsername() + " refunded uncalled " + uncalledRefund.amount());
+        }
+        List<Payout> payouts = deductRake(rawContestedPayouts);
         for (Payout payout : payouts) {
             PlayerState player = requirePlayer(payout.playerId());
             player.credit(payout.amount());
+            combinedPayouts.merge(payout.playerId(), payout.amount(), Integer::sum);
             state.addEvent("PAYOUT", player.getUsername() + " collected " + payout.amount());
         }
         for (PlayerState player : state.getPlayers()) {
             player.clearContributions();
         }
-        state.setPayouts(payouts);
+        List<Payout> recordedPayouts = combinedPayouts.entrySet().stream()
+                .map(entry -> new Payout(entry.getKey(), entry.getValue()))
+                .toList();
+        state.setPayouts(recordedPayouts);
         state.setCurrentTurnSeat(-1);
         state.setBettingRound(BettingRound.NONE);
         state.setStatus(GameStatus.NEXT_HAND);
