@@ -1030,7 +1030,11 @@ public class TableService {
         long dealLeadMs = current == null || current.handNumber() != state.getHandNumber()
                 ? DealTiming.dealAnimationMs(state.getPlayers().size(), Variants.create(table.getVariant()).getInitialHoleCards())
                 : 0;
-        Instant deadline = Instant.now().plusMillis(dealLeadMs + tableProperties.getTurnSeconds() * 1000L);
+        PlayerState actor = state.currentPlayer();
+        long disconnectGraceMs = (!actor.isConnected() && !com.poker.bot.BotIdentity.isBotUsername(actor.getUsername()))
+                ? 10_000L
+                : 0L;
+        Instant deadline = Instant.now().plusMillis(dealLeadMs + tableProperties.getTurnSeconds() * 1000L + disconnectGraceMs);
         turnTimers.put(table.getId(), new TurnTimer(signature, state.getHandNumber(), deadline));
         return deadline;
     }

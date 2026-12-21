@@ -401,6 +401,34 @@ describe('GamePage (Royal table)', () => {
     })
   })
 
+  it('warns when pressing browser Back during a live hand and stays until confirmed', async () => {
+    getTableMock.mockResolvedValue(liveTable())
+    getStateMock.mockResolvedValue(playingState())
+    leaveMock.mockResolvedValue(table({ players: [] }))
+    const router = createMemoryRouter(appRouteObjects, { initialEntries: ['/', '/game/t1'], initialIndex: 1 })
+    render(<RouterProvider router={router} />)
+
+    await screen.findByRole('button', { name: 'Table Menu' })
+    await router.navigate(-1)
+
+    const dialog = await screen.findByRole('dialog', { name: /leave confirmation/i })
+    expect(within(dialog).getByRole('heading', { name: 'Leave Active Table?' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/game/t1')
+    expect(leaveMock).not.toHaveBeenCalled()
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Resume Game' }))
+    expect(screen.queryByRole('dialog', { name: /leave confirmation/i })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/game/t1')
+
+    await router.navigate(-1)
+    const confirmDialog = await screen.findByRole('dialog', { name: /leave confirmation/i })
+    await userEvent.click(within(confirmDialog).getByRole('button', { name: /leave table/i }))
+    await waitFor(() => {
+      expect(leaveMock).toHaveBeenCalledWith('t1')
+      expect(router.state.location.pathname).toBe('/')
+    })
+  })
+
   it('offers the way back to the lobby once you are no longer seated', async () => {
     getTableMock.mockResolvedValue(liveTable())
     const state = playingState()

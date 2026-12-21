@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { AlertCircle, Clock3, Copy, LogOut, Menu, Play, RotateCw, Trophy, Wifi } from 'lucide-react'
 import { http } from '@/api/http'
 import { fetchWalletBalance } from '@/api/wallet'
@@ -566,6 +566,8 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     soundEngine.play('click')
     stopAllSounds()
     if (tournament) {
+      leaveRequested.current = true
+      if (blocker.state === 'blocked') blocker.reset()
       navigate(paths.tournaments, { replace: true })
       return
     }
@@ -587,6 +589,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     setCurrentTable(null)
     resetGame()
     setBusy(false)
+    if (blocker.state === 'blocked') blocker.reset()
     navigate(paths.home, { replace: true })
   }
 
@@ -651,14 +654,18 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const paused = state?.tournament?.phase === 'PAUSED'
   const recovery = state?.tournament?.reason === 'HAND_RECOVERY_REQUIRED'
 
+  const hasState = Boolean(state)
+  const handNumber = state?.handNumber
+  const tournamentNextHandAt = state?.tournament?.nextHandAt
+
   // Live countdown between matches so the player knows when the next deal starts.
   useEffect(() => {
-    if (!state || !complete || dealPlaying || privateRoom || paused) {
+    if (!hasState || !complete || dealPlaying || privateRoom || paused) {
       setNextMatchSeconds(null)
       return
     }
     const initial = tournament
-      ? (state.tournament?.nextHandAt ? Math.max(0, Math.ceil((Date.parse(state.tournament.nextHandAt) - Date.now()) / 1000)) : null)
+      ? (tournamentNextHandAt ? Math.max(0, Math.ceil((Date.parse(tournamentNextHandAt) - Date.now()) / 1000)) : null)
       : RESULT_COUNTDOWN_SECONDS
     setNextMatchSeconds(initial)
     if (initial === null) return
@@ -666,7 +673,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
       setNextMatchSeconds((seconds) => (seconds === null ? null : Math.max(0, seconds - 1)))
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [state?.handNumber, state?.tournament?.nextHandAt, complete, dealPlaying, privateRoom, paused, tournament])
+  }, [hasState, handNumber, tournamentNextHandAt, complete, dealPlaying, privateRoom, paused, tournament])
 
   const opponents = useMemo(() => {
     const players = state?.players ?? []
@@ -718,6 +725,27 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const committedThisHand =
     viewer && viewerStart !== undefined ? viewerStart - viewer.chipStack : (viewer?.betThisRound ?? 0)
   const handLive = Boolean(viewer && !idle && !viewer.folded && !complete)
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      Boolean(seated && !leaveRequested.current && currentLocation.pathname !== nextLocation.pathname),
+  )
+
+  useEffect(() => {
+    if (blocker.state === 'blocked') {
+      setMenuOpen(true)
+    }
+  }, [blocker.state])
+
+  useEffect(() => {
+    if (!seated || !handLive) return
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (leaveRequested.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [seated, handLive])
   const showResult = Boolean(state && seated && resultOpenFor === state.handNumber && complete)
   const dealImpulseRef = useRef<DealImpulse>({ atMs: -9999, dirX: 0 })
   const activeSeat = seatSlots.find((slot) => slot.player?.isTurn)
@@ -1098,7 +1126,10 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
             tournament={tournament}
             committed={Math.max(0, committedThisHand)}
             busy={busy}
-            onResume={() => setMenuOpen(false)}
+            onResume={() => {
+              setMenuOpen(false)
+              if (blocker.state === 'blocked') blocker.reset()
+            }}
             onLeave={() => {
               setMenuOpen(false)
               void onLeaveTable()

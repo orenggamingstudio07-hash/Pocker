@@ -87,15 +87,27 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     }
 
     private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            String first = (comma >= 0 ? forwarded.substring(0, comma) : forwarded).trim();
-            if (!first.isEmpty()) {
-                return first;
+        String remote = request.getRemoteAddr();
+        if (isTrustedProxy(remote)) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                int comma = forwarded.indexOf(',');
+                String first = (comma >= 0 ? forwarded.substring(0, comma) : forwarded).trim();
+                if (!first.isEmpty()) {
+                    return first;
+                }
             }
         }
-        String remote = request.getRemoteAddr();
         return remote == null ? "unknown" : remote;
+    }
+
+    private static boolean isTrustedProxy(String remote) {
+        if (remote == null || remote.isBlank()) {
+            return false;
+        }
+        if ("127.0.0.1".equals(remote) || "::1".equals(remote) || "0:0:0:0:0:0:0:1".equals(remote)) {
+            return true;
+        }
+        return remote.startsWith("10.") || remote.startsWith("192.168.") || remote.startsWith("172.");
     }
 }
