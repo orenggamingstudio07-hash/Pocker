@@ -129,13 +129,15 @@ public class BotService {
         if (legal.actions().isEmpty()) {
             return;
         }
+        boolean headsUp = state.getPlayers().stream().filter(p -> !p.isFolded()).count() <= 2;
         GameActionRequest action = brain.choose(
                 actor,
                 legal,
                 state.getStatus(),
                 state.getCommunityCards(),
                 state.getPot(),
-                state.getVariant()
+                state.getVariant(),
+                headsUp
         );
         try {
             tableService.applyAction(tableId, botId, action);

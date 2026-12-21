@@ -131,4 +131,47 @@ class BotBrainTest {
         );
         assertTrue(flushDraw > air + 0.12);
     }
+
+    @Test
+    void goesAllInInsteadOfFoldingStrongHandWhenCallUnavailable() {
+        PlayerState self = PlayerStateFixtures.withHoles("bot-1", "bot_ace", 0, 500, "AS", "AH");
+        LegalActions legal = new LegalActions(
+                EnumSet.of(ActionType.FOLD, ActionType.ALL_IN),
+                500,
+                500,
+                500
+        );
+        var action = brain.choose(
+                self,
+                legal,
+                GameStatus.FLOP,
+                List.of(Card.parse("AD"), Card.parse("KH"), Card.parse("2C")),
+                500,
+                "TEXAS_HOLDEM",
+                true
+        );
+        assertEquals("ALL_IN", action.action());
+    }
+
+    @Test
+    void evaluatesFiveCardDrawMadeHandsAndTopPairAboveBoardPair() {
+        double flush = brain.handStrength(
+                List.of(Card.parse("AS"), Card.parse("QS"), Card.parse("9S"), Card.parse("5S"), Card.parse("2S")),
+                List.of(),
+                GameStatus.SECOND_BET
+        );
+        assertTrue(flush >= 0.85, "Expected 5-Card Draw flush >= 0.85, got " + flush);
+
+        double topPair = brain.handStrength(
+                List.of(Card.parse("AS"), Card.parse("KH")),
+                List.of(Card.parse("KD"), Card.parse("7C"), Card.parse("2S")),
+                GameStatus.FLOP
+        );
+        double boardPairOnly = brain.handStrength(
+                List.of(Card.parse("6C"), Card.parse("4D")),
+                List.of(Card.parse("KD"), Card.parse("KC"), Card.parse("2S")),
+                GameStatus.FLOP
+        );
+        assertTrue(topPair > boardPairOnly + 0.12);
+    }
 }

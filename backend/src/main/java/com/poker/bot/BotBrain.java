@@ -39,13 +39,25 @@ public class BotBrain {
             int pot,
             String variant
     ) {
+        return choose(self, legal, status, board, pot, variant, false);
+    }
+
+    public GameActionRequest choose(
+            PlayerState self,
+            LegalActions legal,
+            GameStatus status,
+            List<Card> board,
+            int pot,
+            String variant,
+            boolean headsUp
+    ) {
         if (legal == null || legal.actions().isEmpty()) {
             throw new IllegalStateException("No legal actions for bot");
         }
         if (legal.allows(ActionType.DISCARD)) {
             return chooseDiscardOrDraw(self, legal, status);
         }
-        return chooseBetting(self, legal, status, board, pot, variant);
+        return chooseBetting(self, legal, status, board, pot, variant, headsUp);
     }
 
     private GameActionRequest chooseDiscardOrDraw(PlayerState self, LegalActions legal, GameStatus status) {
@@ -67,27 +79,39 @@ public class BotBrain {
             GameStatus status,
             List<Card> board,
             int pot,
-            String variant
+            String variant,
+            boolean headsUp
     ) {
         boolean isRazz = isRazzGame(variant, status);
         double strength = isRazz
                 ? razzStrength(self.getHoleCards())
                 : handStrength(self.getHoleCards(), board, status);
+        if (headsUp && !isRazz && isPreCommunity(status) && (board == null || board.isEmpty()) && self.getHoleCards().size() < 5 && strength >= 0.26) {
+            strength = Math.min(0.96, strength + 0.10);
+        }
         boolean facingBet = legal.callAmount() > 0;
         double potOdds = facingBet ? legal.callAmount() / (double) Math.max(1, pot + legal.callAmount()) : 0;
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
         if (!facingBet) {
-            if (strength >= 0.72 && legal.allows(ActionType.BET)) {
-                int to = sizedPotBet(legal, pot, 0.6 + rng.nextDouble() * 0.3);
+            if (strength >= 0.70 && legal.allows(ActionType.BET)) {
+                int to = sizedPotBet(legal, pot, 0.65 + rng.nextDouble() * 0.3);
                 return new GameActionRequest("BET", to, null, requestId());
             }
-            if (strength >= 0.54 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.48) {
-                int to = sizedPotBet(legal, pot, 0.4 + rng.nextDouble() * 0.22);
+            if (strength >= 0.52 && legal.allows(ActionType.BET) && rng.nextDouble() < (headsUp ? 0.68 : 0.48)) {
+                int to = sizedPotBet(legal, pot, 0.45 + rng.nextDouble() * 0.25);
                 return new GameActionRequest("BET", to, null, requestId());
             }
-            if (status == GameStatus.FLOP && strength >= 0.40 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.24) {
+            if (headsUp && strength >= 0.34 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.36) {
+                int to = sizedPotBet(legal, pot, 0.45);
+                return new GameActionRequest("BET", to, null, requestId());
+            }
+            if (!headsUp && status == GameStatus.FLOP && strength >= 0.40 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.24) {
                 int to = sizedPotBet(legal, pot, 0.42);
+                return new GameActionRequest("BET", to, null, requestId());
+            }
+            if (headsUp && pot > 0 && legal.allows(ActionType.BET) && rng.nextDouble() < 0.14) {
+                int to = sizedPotBet(legal, pot, 0.50);
                 return new GameActionRequest("BET", to, null, requestId());
             }
             if (legal.allows(ActionType.CHECK)) {
@@ -97,14 +121,17 @@ public class BotBrain {
                 return new GameActionRequest("BET", legal.minBetOrRaiseTo(), null, requestId());
             }
         } else {
-            boolean strong = strength >= potOdds + 0.08 || strength >= 0.68;
-            boolean medium = strength >= potOdds - 0.02 || strength >= 0.42;
-            if (strong && legal.allows(ActionType.RAISE) && rng.nextDouble() < 0.52) {
+            boolean strong = strength >= potOdds + (headsUp ? 0.05 : 0.08) || strength >= (headsUp ? 0.62 : 0.68);
+            boolean medium = strength >= potOdds - (headsUp ? 0.08 : 0.02) || strength >= (headsUp ? 0.34 : 0.42);
+            if (strong && legal.allows(ActionType.RAISE) && rng.nextDouble() < (headsUp ? 0.65 : 0.52)) {
                 int to = sizedPotRaise(legal, pot, 0.75 + rng.nextDouble() * 0.35);
                 return new GameActionRequest("RAISE", to, null, requestId());
             }
             if ((strong || medium) && legal.allows(ActionType.CALL)) {
                 return new GameActionRequest("CALL", null, null, requestId());
+            }
+            if (legal.allows(ActionType.ALL_IN) && (strength >= 0.72 || (headsUp && strength >= Math.max(0.58, potOdds + 0.06)))) {
+                return new GameActionRequest("ALL_IN", null, null, requestId());
             }
             if (legal.allows(ActionType.FOLD)) {
                 return new GameActionRequest("FOLD", null, null, requestId());
@@ -112,7 +139,7 @@ public class BotBrain {
             if (legal.allows(ActionType.CALL)) {
                 return new GameActionRequest("CALL", null, null, requestId());
             }
-            if (legal.allows(ActionType.ALL_IN) && strength >= 0.80) {
+            if (legal.allows(ActionType.ALL_IN)) {
                 return new GameActionRequest("ALL_IN", null, null, requestId());
             }
         }
@@ -156,7 +183,16 @@ public class BotBrain {
         if (holes == null || holes.isEmpty()) {
             return 0.2;
         }
-        if (board == null || board.isEmpty() || isPreCommunity(status)) {
+        boolean hasBoard = board != null && !board.isEmpty();
+        if (!hasBoard && holes.size() >= 5) {
+            try {
+                var evaluation = evaluator.evaluate(holes);
+                return Math.min(0.99, rankToStrength(evaluation.getRank()));
+            } catch (RuntimeException ex) {
+                return preflopStrength(holes);
+            }
+        }
+        if (!hasBoard || isPreCommunity(status)) {
             return preflopStrength(holes);
         }
         try {
@@ -168,13 +204,34 @@ public class BotBrain {
             }
             var evaluation = evaluator.evaluate(combined);
             double base = rankToStrength(evaluation.getRank());
+            if (evaluation.getRank() == HandRank.ONE_PAIR) {
+                base += pairQualityAdjustment(holes, board);
+            }
             if (evaluation.getRank().ordinal() <= HandRank.ONE_PAIR.ordinal()) {
                 base = Math.min(0.76, base + drawBonus(holes, board, status));
             }
-            return base;
+            return Math.max(0.18, base);
         } catch (RuntimeException ex) {
             return preflopStrength(holes) * 0.6;
         }
+    }
+
+    private static double pairQualityAdjustment(List<Card> holes, List<Card> board) {
+        int maxBoard = board.stream().mapToInt(c -> rankValue(c.rank())).max().orElse(0);
+        boolean pocketPair = holes.size() >= 2 && rankValue(holes.get(0).rank()) == rankValue(holes.get(1).rank());
+        if (pocketPair && rankValue(holes.get(0).rank()) > maxBoard) {
+            return 0.11;
+        }
+        for (Card hole : holes) {
+            int hv = rankValue(hole.rank());
+            for (Card b : board) {
+                if (hv == rankValue(b.rank())) {
+                    return hv == maxBoard ? 0.09 : 0.02;
+                }
+            }
+        }
+        // Only the board is paired, not the bot's hole cards.
+        return -0.08;
     }
 
     private static boolean isRazzGame(String variant, GameStatus status) {
