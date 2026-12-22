@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
@@ -28,6 +30,21 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     private static final int LAUNCH_LIMIT_PER_MIN = 60;
     private static final int MAX_TRACKED_KEYS = 20_000;
 
+    private final int authLimitPerMin;
+    private final int launchLimitPerMin;
+
+    public AuthRateLimitFilter() {
+        this(AUTH_LIMIT_PER_MIN, LAUNCH_LIMIT_PER_MIN);
+    }
+
+    @Autowired
+    public AuthRateLimitFilter(
+            @Value("${app.auth.rate-limit-per-minute:" + AUTH_LIMIT_PER_MIN + "}") int authLimitPerMin,
+            @Value("${app.auth.launch-rate-limit-per-minute:" + LAUNCH_LIMIT_PER_MIN + "}") int launchLimitPerMin) {
+        this.authLimitPerMin = authLimitPerMin;
+        this.launchLimitPerMin = launchLimitPerMin;
+    }
+
     private record Window(long windowStartMs, AtomicInteger count) {
     }
 
@@ -49,7 +66,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        int limit = "/api/auth/launch".equals(path) ? LAUNCH_LIMIT_PER_MIN : AUTH_LIMIT_PER_MIN;
+        int limit = "/api/auth/launch".equals(path) ? launchLimitPerMin : authLimitPerMin;
         String key = clientIp(request) + "|" + path;
         long now = System.currentTimeMillis();
 

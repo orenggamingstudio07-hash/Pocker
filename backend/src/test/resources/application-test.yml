@@ -1,4 +1,7 @@
 app:
+  auth:
+    rate-limit-per-minute: 10000
+    launch-rate-limit-per-minute: 10000
   tournament:
     auto-start-enabled: false
     gameplay-enabled: false

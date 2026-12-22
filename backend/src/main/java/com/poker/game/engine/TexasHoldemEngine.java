@@ -1187,8 +1187,8 @@ public class TexasHoldemEngine {
 
     private void assignDeadButtonAndBlinds(List<PlayerState> eligible) {
         if (state.getLastBigBlindSeat() < 0) {
-            int dealer = state.getDealerSeat() >= 0 && eligible.stream().anyMatch(p -> p.getSeat() == state.getDealerSeat())
-                    ? state.getDealerSeat()
+            int dealer = state.getDealerSeat() >= 0
+                    ? turnManager.nextSeat(state, state.getDealerSeat(), eligible::contains)
                     : eligible.getFirst().getSeat();
             state.setDealerSeat(dealer);
             if (eligible.size() == 2) {

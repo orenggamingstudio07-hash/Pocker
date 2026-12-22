@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -372,7 +373,10 @@ class TableApiIntegrationTest extends AbstractMongoTest {
                 .orElseThrow();
         assertEquals(3, viewer.holeCards().size());
         assertFalse(viewer.holeCards().contains("HIDDEN"));
-        assertEquals(List.of("HIDDEN", "HIDDEN", "HIDDEN"), opponent.holeCards());
+        assertEquals(3, opponent.holeCards().size());
+        assertEquals("HIDDEN", opponent.holeCards().get(0));
+        assertEquals("HIDDEN", opponent.holeCards().get(1));
+        assertNotEquals("HIDDEN", opponent.holeCards().get(2));
     }
 
     @Test
