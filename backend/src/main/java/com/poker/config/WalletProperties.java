@@ -14,8 +14,11 @@ public class WalletProperties {
     /** Maximum single Add Cash top-up. */
     private long maxAddCashAmount = 50_000;
 
-    /** Platform rake rate applied to pot when configured (cash-out path does not rake). */
-    private double rakeRate = 0.15;
+    /** Platform rake rate applied to contested pots (default 5%). */
+    private double rakeRate = 0.05;
+
+    /** Configurable rake cap in big blinds (default 3 x BB; 0 = uncapped). */
+    private int rakeCapBigBlinds = 3;
 
     public long getStartingBalance() {
         return startingBalance;
@@ -47,5 +50,13 @@ public class WalletProperties {
 
     public void setRakeRate(double rakeRate) {
         this.rakeRate = rakeRate;
+    }
+
+    public int getRakeCapBigBlinds() {
+        return rakeCapBigBlinds;
+    }
+
+    public void setRakeCapBigBlinds(int rakeCapBigBlinds) {
+        this.rakeCapBigBlinds = rakeCapBigBlinds;
     }
 }

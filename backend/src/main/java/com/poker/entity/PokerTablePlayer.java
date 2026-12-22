@@ -13,6 +13,7 @@ public class PokerTablePlayer {
     private int chipStack;
     /** Active buy-in/rebuy escrow id (survives process restart). */
     private String escrowId;
+    private boolean leaveAfterHand;
 
     protected PokerTablePlayer() {
     }
@@ -53,6 +54,7 @@ public class PokerTablePlayer {
         cloned.seat = this.seat;
         cloned.chipStack = this.chipStack;
         cloned.escrowId = this.escrowId;
+        cloned.leaveAfterHand = this.leaveAfterHand;
         return cloned;
     }
 
@@ -90,5 +92,13 @@ public class PokerTablePlayer {
 
     public void setEscrowId(String escrowId) {
         this.escrowId = escrowId;
+    }
+
+    public boolean isLeaveAfterHand() {
+        return leaveAfterHand;
+    }
+
+    public void setLeaveAfterHand(boolean leaveAfterHand) {
+        this.leaveAfterHand = leaveAfterHand;
     }
 }

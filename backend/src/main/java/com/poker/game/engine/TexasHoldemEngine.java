@@ -49,6 +49,7 @@ public class TexasHoldemEngine {
     private final List<Card> discardPile = new ArrayList<>();
     private Deck deck;
     private double rakeRate;
+    private int rakeCap;
 
     public TexasHoldemEngine() {
         this(TableConfig.developmentDefaults());
@@ -96,6 +97,13 @@ public class TexasHoldemEngine {
             throw new IllegalArgumentException("rakeRate must be in [0.0, 1.0)");
         }
         this.rakeRate = rakeRate;
+    }
+
+    public void setRakeCap(int rakeCap) {
+        if (rakeCap < 0) {
+            throw new IllegalArgumentException("rakeCap must be non-negative");
+        }
+        this.rakeCap = rakeCap;
     }
 
     public void sitPlayer(String playerId, String username) {
@@ -175,6 +183,11 @@ public class TexasHoldemEngine {
             return;
         }
 
+        if (active && player.isAllIn()) {
+            player.setConnected(false);
+            state.addEvent("PLAYER_LEFT", player.getUsername() + " left while all-in (remains in hand)");
+            return;
+        }
         boolean wasCurrentTurn = state.getCurrentTurnSeat() == player.getSeat();
         player.fold();
         player.setConnected(false);
@@ -986,11 +999,14 @@ public class TexasHoldemEngine {
         state.setFoldWinnerId(winner.getPlayerId());
         state.setCurrentTurnSeat(-1);
         state.addEvent("PLAYER_WON_BY_FOLD", winner.getUsername() + " wins uncontested");
+        boolean endedInFirstBettingRound = state.getBettingRound() == BettingRound.PRE_FLOP
+                || state.getBettingRound() == BettingRound.THIRD_STREET
+                || state.getBettingRound() == BettingRound.DISCARD;
         PotManager.PotBreakdown breakdown = potManager.analyzePots(state.getPlayers());
         List<Payout> contestedPayouts = breakdown.contestedTotal() > 0
                 ? List.of(new Payout(winner.getPlayerId(), breakdown.contestedTotal()))
                 : List.of();
-        applyPayouts(contestedPayouts, breakdown.uncalledRefund());
+        applyPayouts(contestedPayouts, breakdown.uncalledRefund(), !endedInFirstBettingRound);
     }
 
     private void showdown() {
@@ -1015,10 +1031,10 @@ public class TexasHoldemEngine {
                 turnManager.clockwiseIdsFromLeftOfDealer(state)
         );
         state.addEvent("SHOWDOWN", "Hands revealed");
-        applyPayouts(payouts, breakdown.uncalledRefund());
+        applyPayouts(payouts, breakdown.uncalledRefund(), true);
     }
 
-    private void applyPayouts(List<Payout> rawContestedPayouts, Payout uncalledRefund) {
+    private void applyPayouts(List<Payout> rawContestedPayouts, Payout uncalledRefund, boolean rakeEligible) {
         state.setStatus(GameStatus.PAYOUT);
         Map<String, Integer> combinedPayouts = new LinkedHashMap<>();
         if (uncalledRefund != null && uncalledRefund.amount() > 0) {
@@ -1027,7 +1043,7 @@ public class TexasHoldemEngine {
             combinedPayouts.merge(uncalledRefund.playerId(), uncalledRefund.amount(), Integer::sum);
             state.addEvent("UNCALLED_BET_REFUND", uncalledPlayer.getUsername() + " refunded uncalled " + uncalledRefund.amount());
         }
-        List<Payout> payouts = deductRake(rawContestedPayouts);
+        List<Payout> payouts = deductRake(rawContestedPayouts, rakeEligible);
         for (Payout payout : payouts) {
             PlayerState player = requirePlayer(payout.playerId());
             player.credit(payout.amount());
@@ -1046,13 +1062,16 @@ public class TexasHoldemEngine {
         state.setStatus(GameStatus.NEXT_HAND);
     }
 
-    private List<Payout> deductRake(List<Payout> rawPayouts) {
-        if (rakeRate <= 0.0 || rawPayouts.isEmpty()) {
+    private List<Payout> deductRake(List<Payout> rawPayouts, boolean rakeEligible) {
+        if (!rakeEligible || rakeRate <= 0.0 || rawPayouts.isEmpty()) {
             state.setRakeAmount(0);
             return rawPayouts;
         }
         int totalPot = rawPayouts.stream().mapToInt(Payout::amount).sum();
         int totalRake = (int) Math.floor(totalPot * rakeRate);
+        if (rakeCap > 0) {
+            totalRake = Math.min(totalRake, rakeCap);
+        }
         if (totalRake <= 0 || totalRake >= totalPot) {
             state.setRakeAmount(0);
             return rawPayouts;

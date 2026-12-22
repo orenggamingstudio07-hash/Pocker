@@ -589,6 +589,14 @@ public class TableService {
 
             try {
                 verifyActiveOwnershipFence(table);
+                if (handWasActive && leavingPlayer != null && leavingPlayer.isAllIn()) {
+                    engine.abandonSeat(userId.toString());
+                    seated.setLeaveAfterHand(true);
+                    saveAndCache(table);
+                    TableDetailResponse detail = TableMapper.toDetail(table);
+                    publish(tableId, WsEventType.PLAYER_DISCONNECTED);
+                    return detail;
+                }
                 int cashOut = leavingPlayer != null ? leavingPlayer.getChipStack() : seated.getChipStack();
                 engine.abandonSeat(userId.toString());
                 table.removePlayer(seated);
@@ -1224,6 +1232,7 @@ public class TableService {
 
     private TexasHoldemEngine engineFor(PokerTable table) {
         return engines.computeIfAbsent(table.getId(), id -> {
+            voidInterruptedHandIfCrashed(table);
             TableConfig config = new TableConfig(
                     table.getSmallBlind(),
                     table.getBigBlind(),
@@ -1232,7 +1241,7 @@ public class TableService {
                     tableProperties.getMaxDrawCount()
             );
             TexasHoldemEngine engine = new TexasHoldemEngine(id.toString(), config, Variants.create(table.getVariant()));
-            applyConfiguredRake(engine);
+            applyConfiguredRake(engine, table.getBigBlind());
             for (PokerTablePlayer player : table.getPlayers()) {
                 engine.restoreSeat(
                         player.getUserId().toString(),
@@ -1245,10 +1254,38 @@ public class TableService {
         });
     }
 
+    private void voidInterruptedHandIfCrashed(PokerTable table) {
+        Map<String, Integer> starts = table.getActiveHandStartStacks();
+        if ((starts == null || starts.isEmpty()) && table.getStatus() != TableStatus.PLAYING) {
+            return;
+        }
+        if (starts != null && !starts.isEmpty()) {
+            for (PokerTablePlayer player : table.getPlayers()) {
+                Integer startStack = starts.get(player.getUserId().toString());
+                if (startStack != null) {
+                    player.setChipStack(Math.max(0, startStack));
+                }
+            }
+            log.warn("Voided interrupted hand on table {} and restored {} player stack(s) after restart",
+                    table.getId(), table.getPlayers().size());
+        }
+        table.setActiveHandStartStacks(null);
+        table.setStatus(TableStatus.WAITING);
+        tableRepository.save(table);
+    }
+
     private void applyConfiguredRake(TexasHoldemEngine engine) {
+        applyConfiguredRake(engine, engine.config().bigBlind());
+    }
+
+    private void applyConfiguredRake(TexasHoldemEngine engine, int bigBlind) {
         double rake = walletProperties.getRakeRate();
         if (rake > 0.0 && rake < 1.0) {
             engine.setRakeRate(rake);
+        }
+        int capBb = walletProperties.getRakeCapBigBlinds();
+        if (capBb > 0) {
+            engine.setRakeCap(bigBlind * capBb);
         }
     }
 
@@ -1484,6 +1521,7 @@ public class TableService {
         handStartStacks.put(tableId, starts);
         handHumanIds.put(tableId, humans);
         departedDuringHand.remove(tableId);
+        table.setActiveHandStartStacks(new java.util.LinkedHashMap<>(starts));
     }
 
     private void recordIfHandCompleted(PokerTable table, TexasHoldemEngine engine, GameStatus before) {
@@ -1491,6 +1529,7 @@ public class TableService {
             return;
         }
         UUID tableId = table.getId();
+        table.setActiveHandStartStacks(null);
         Map<String, Integer> starts = handStartStacks.getOrDefault(tableId, Map.of());
         Set<String> humans = new LinkedHashSet<>(handHumanIds.getOrDefault(tableId, Set.of()));
         for (PokerTablePlayer seated : table.getPlayers()) {
@@ -1500,14 +1539,34 @@ public class TableService {
         }
         List<HandHistoryService.DepartedParticipant> departed = departedDuringHand.remove(tableId);
         settleHandTreasury(table, engine.state(), starts, humans, departed);
-        if (handHistoryService == null) {
+        if (handHistoryService != null) {
+            try {
+                handHistoryService.recordCompletedHand(table, engine.state(), starts, departed, humans);
+            } catch (RuntimeException ex) {
+                log.warn("Failed to persist hand history for table {} hand {}: {}", tableId, engine.state().getHandNumber(), ex.getMessage());
+            }
+        }
+        cashOutPendingAllInLeavers(table, engine);
+    }
+
+    private void cashOutPendingAllInLeavers(PokerTable table, TexasHoldemEngine engine) {
+        List<PokerTablePlayer> leavers = table.getPlayers().stream()
+                .filter(PokerTablePlayer::isLeaveAfterHand)
+                .toList();
+        if (leavers.isEmpty()) {
             return;
         }
-        try {
-            handHistoryService.recordCompletedHand(table, engine.state(), starts, departed, humans);
-        } catch (RuntimeException ex) {
-            log.warn("Failed to persist hand history for table {} hand {}: {}", tableId, engine.state().getHandNumber(), ex.getMessage());
+        for (PokerTablePlayer seated : leavers) {
+            PlayerState live = engine.state().player(seated.getUserId().toString());
+            int cashOut = live != null ? live.getChipStack() : seated.getChipStack();
+            engine.leaveSeat(seated.getUserId().toString());
+            table.removePlayer(seated);
+            String cashOutTranId = "CASHOUT_" + table.getId() + "_" + seated.getId();
+            settleSeatWallet(table.getId(), seated.getUserId(), cashOut, BotService.isBot(seated), seated.getEscrowId(), cashOutTranId);
+            promoteNextHostIfNeeded(table, seated.getUserId());
         }
+        syncStatusAndStacks(table, engine);
+        saveAndCache(table);
     }
 
     private void settleHandTreasury(

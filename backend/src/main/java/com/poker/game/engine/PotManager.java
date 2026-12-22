@@ -77,7 +77,12 @@ public class PotManager {
                     .filter(player -> !player.isFolded())
                     .map(PlayerState::getPlayerId)
                     .toList();
-            pots.add(new SidePot(amount, eligible));
+            if (eligible.isEmpty() && !pots.isEmpty()) {
+                SidePot below = pots.removeLast();
+                pots.add(new SidePot(below.amount() + amount, below.eligiblePlayerIds()));
+            } else {
+                pots.add(new SidePot(amount, eligible));
+            }
             contestedTotal += amount;
             previous = level;
         }
@@ -129,7 +134,12 @@ public class PotManager {
                     .filter(player -> !player.isFolded())
                     .map(PlayerState::getPlayerId)
                     .toList();
-            pots.add(new SidePot(amount, eligible));
+            if (eligible.isEmpty() && !pots.isEmpty()) {
+                SidePot below = pots.removeLast();
+                pots.add(new SidePot(below.amount() + amount, below.eligiblePlayerIds()));
+            } else {
+                pots.add(new SidePot(amount, eligible));
+            }
             previous = level;
         }
         return mergeIdenticalEligibility(pots);

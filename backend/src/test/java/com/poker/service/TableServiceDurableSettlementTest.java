@@ -534,14 +534,34 @@ class TableServiceDurableSettlementTest {
         tableService.joinTable(tableId, bot.getId(), new JoinTableRequest(1));
         tableService.startTable(tableId, human.getId());
 
-        // Human folds -> bot wins pot (30) with 15% rake (4) -> bot net = +16 (1016), human net = -20 (980)
-        String firstActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
-                ? human.getId().toString()
-                : bot.getId().toString();
-        if (firstActor.equals(bot.getId().toString())) {
+        // Advance past 1st betting round (pre-flop) so flop fold is rake-eligible at 5%
+        String actor1 = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
+                ? human.getId().toString() : bot.getId().toString();
+        if (actor1.equals(bot.getId().toString())) {
             tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CALL", null, null, "b1"));
+            tableService.applyAction(tableId, human.getId(), new GameActionRequest("CHECK", null, null, "h1"));
+        } else {
+            tableService.applyAction(tableId, human.getId(), new GameActionRequest("CALL", null, null, "h1"));
+            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CHECK", null, null, "b1"));
         }
-        tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h1"));
+        String flopActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
+                ? human.getId().toString() : bot.getId().toString();
+        if (flopActor.equals(bot.getId().toString())) {
+            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("BET", 20, null, "b2"));
+            tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h2"));
+        } else {
+            tableService.applyAction(tableId, human.getId(), new GameActionRequest("BET", 20, null, "h2"));
+            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CALL", null, null, "b2"));
+            // Turn: fold
+            String turnActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
+                    ? human.getId().toString() : bot.getId().toString();
+            if (turnActor.equals(bot.getId().toString())) {
+                tableService.applyAction(tableId, bot.getId(), new GameActionRequest("BET", 20, null, "b3"));
+                tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h3"));
+            } else {
+                tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h3"));
+            }
+        }
 
         var treasuryTxs = walletTxs.values().stream()
                 .filter(tx -> WalletService.PLATFORM_TREASURY.equals(tx.getPlayerId()))

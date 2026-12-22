@@ -47,6 +47,7 @@ public class PokerTable extends BaseDocument {
     private Instant ownerLeaseUntil;
 
     private List<PokerTablePlayer> players = new ArrayList<>();
+    private java.util.Map<String, Integer> activeHandStartStacks;
 
     protected PokerTable() {
     }
@@ -222,6 +223,14 @@ public class PokerTable extends BaseDocument {
 
     public List<PokerTablePlayer> getPlayers() {
         return players;
+    }
+
+    public java.util.Map<String, Integer> getActiveHandStartStacks() {
+        return activeHandStartStacks;
+    }
+
+    public void setActiveHandStartStacks(java.util.Map<String, Integer> activeHandStartStacks) {
+        this.activeHandStartStacks = activeHandStartStacks;
     }
 
     public void addPlayer(PokerTablePlayer player) {
