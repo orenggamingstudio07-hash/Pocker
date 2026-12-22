@@ -26,6 +26,7 @@ export type HandHistoryItem = {
   wonAmount: number
   netChips: number
   potAmount: number
+  rakeAmount?: number
   playerHoleCards: string[]
   communityCards: string[]
   handDescription: string

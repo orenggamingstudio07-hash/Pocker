@@ -21,6 +21,7 @@ public class StakeEscrow {
     private String tableId;
     @Indexed
     private String gameId;
+    private String roundId;
     private Instant createdAt;
     private Instant updatedAt;
     private Instant closedAt;
@@ -96,6 +97,14 @@ public class StakeEscrow {
 
     public void setGameId(String gameId) {
         this.gameId = gameId;
+    }
+
+    public String getRoundId() {
+        return roundId;
+    }
+
+    public void setRoundId(String roundId) {
+        this.roundId = roundId;
     }
 
     public Instant getCreatedAt() {

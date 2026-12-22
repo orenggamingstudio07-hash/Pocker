@@ -43,6 +43,7 @@ public final class HandHistoryDtos {
             int wonAmount,
             int netChips,
             int potAmount,
+            int rakeAmount,
             List<String> playerHoleCards,
             List<String> communityCards,
             String handDescription,

@@ -601,30 +601,41 @@ export function HistoryPage() {
                       {isOpen && (
                         <div className="history-card-details">
                           <div className="history-participants-title" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <span>Table Breakdown · Total Pot 🪙{formatChipCount(item.potAmount)}</span>
+                            <span>
+                              Table Breakdown · Total Pot 🪙{formatChipCount(item.potAmount)}
+                              {' · '}Bet 🪙{formatChipCount(Math.max(0, item.wonAmount - item.netChips))}
+                              {' · '}Win 🪙{formatChipCount(item.wonAmount)}
+                              {typeof item.rakeAmount === 'number' && item.rakeAmount > 0 ? ` · Rake 🪙${formatChipCount(item.rakeAmount)}` : ''}
+                            </span>
                           </div>
                           <div className="history-id-row">
                             {safeTableId && <CopyIdChip label="Table ID" value={safeTableId} />}
                             {resolvedRoundId && <CopyIdChip label="Round ID" value={resolvedRoundId} />}
                             {item.id && <CopyIdChip label="Hand ID" value={item.id} />}
                           </div>
-                          {item.participants.map((p) => (
-                            <div key={p.playerId} className="history-participant-row">
-                              <div className="history-participant-name">
-                                <span className={outcomeBadgeClass(p.outcome)}>{outcomeLabel(p.outcome)}</span>
-                                <span>{formatParticipantName(p.playerId, p.username, viewerId)}</span>
-                                {p.handDescription && (
-                                  <span className="history-participant-rank">· {p.handDescription}</span>
-                                )}
+                          {item.participants.map((p) => {
+                            const pBet = Math.max(0, p.wonAmount - p.netChips)
+                            return (
+                              <div key={p.playerId} className="history-participant-row">
+                                <div className="history-participant-name">
+                                  <span className={outcomeBadgeClass(p.outcome)}>{outcomeLabel(p.outcome)}</span>
+                                  <span>{formatParticipantName(p.playerId, p.username, viewerId)}</span>
+                                  {p.handDescription && (
+                                    <span className="history-participant-rank">· {p.handDescription}</span>
+                                  )}
+                                  <span className="history-participant-rank">
+                                    · Bet 🪙{formatChipCount(pBet)} · Win 🪙{formatChipCount(p.wonAmount)}
+                                  </span>
+                                </div>
+                                <div className="history-cards-strip">
+                                  {p.holeCards.length > 0 && <MiniCardRow cards={p.holeCards} label="" />}
+                                </div>
+                                <div className={`history-net ${chipToneClass(p.netChips)}`} style={{ fontSize: 13 }}>
+                                  {formatSignedChips(p.netChips)}
+                                </div>
                               </div>
-                              <div className="history-cards-strip">
-                                {p.holeCards.length > 0 && <MiniCardRow cards={p.holeCards} label="" />}
-                              </div>
-                              <div className={`history-net ${chipToneClass(p.netChips)}`} style={{ fontSize: 13 }}>
-                                {formatSignedChips(p.netChips)}
-                              </div>
-                            </div>
-                          ))}
+                            )
+                          })}
                         </div>
                       )}
                     </article>

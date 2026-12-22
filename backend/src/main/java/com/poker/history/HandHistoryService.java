@@ -408,6 +408,7 @@ public class HandHistoryService {
                 row.getWonAmount(),
                 row.getNetChips(),
                 row.getPotAmount(),
+                row.getRakeAmount(),
                 row.getPlayerHoleCards() != null ? row.getPlayerHoleCards() : List.of(),
                 row.getCommunityCards() != null ? row.getCommunityCards() : List.of(),
                 row.getHandDescription(),

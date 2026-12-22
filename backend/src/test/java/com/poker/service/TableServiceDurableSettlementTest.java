@@ -150,6 +150,11 @@ class TableServiceDurableSettlementTest {
         });
 
         StakeEscrowRepository escrowRepo = mock(StakeEscrowRepository.class);
+        when(escrowRepo.insert(any(StakeEscrow.class))).thenAnswer(inv -> {
+            StakeEscrow e = inv.getArgument(0);
+            escrows.put(e.getId(), e);
+            return e;
+        });
         when(escrowRepo.save(any(StakeEscrow.class))).thenAnswer(inv -> {
             StakeEscrow e = inv.getArgument(0);
             escrows.put(e.getId(), e);
@@ -562,5 +567,26 @@ class TableServiceDurableSettlementTest {
                 freshRepo, freshUserRepo, new TableProperties(), mock(ApplicationEventPublisher.class),
                 walletService, stakeEscrowService);
         assertEquals(humanSavedStack, restarted.engineSnapshot(tableId).state().player(human.getId().toString()).getChipStack());
+    }
+
+    @Test
+    void operatorBuyInAndCashOutShareIdenticalRoundId() {
+        TableDetailResponse created = tableService.createTable(
+                player1.getId(),
+                new CreateTableRequest("RoundId Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        tableService.joinTable(tableId, player1.getId(), new JoinTableRequest(0));
+        tableService.joinTable(tableId, player2.getId(), new JoinTableRequest(1));
+        tableService.leaveTable(tableId, player1.getId());
+
+        var p1Transfers = opTransfers.values().stream()
+                .filter(t -> player1.getId().toString().equals(t.getPlayerId()))
+                .toList();
+        assertEquals(2, p1Transfers.size());
+        var betTx = p1Transfers.stream().filter(t -> "bet".equals(t.getGameType())).findFirst().orElseThrow();
+        var winTx = p1Transfers.stream().filter(t -> "win".equals(t.getGameType())).findFirst().orElseThrow();
+        assertEquals(betTx.getRoundId(), winTx.getRoundId());
+        assertEquals(new BigDecimal("1000"), betTx.getBet());
+        assertEquals(new BigDecimal("1000"), winTx.getWin());
     }
 }

@@ -847,15 +847,24 @@ public class TableService {
             seatEscrows.remove(seatKey(tableId, userId));
             return;
         }
+        String roundId = resolveSeatRoundId(tableId, userId, knownEscrowId);
         if (cashOutChips > 0) {
             walletService.credit(
                     userId.toString(),
                     BigDecimal.valueOf(cashOutChips),
                     WalletService.TX_TABLE_CASH_OUT,
                     cashOutTranId,
-                    tableId.toString(),
+                    roundId,
                     "Table cash-out",
-                    Map.of("tableId", tableId.toString(), "chips", cashOutChips)
+                    Map.of("tableId", tableId.toString(), "roundId", roundId, "chips", cashOutChips)
+            );
+        } else {
+            walletService.settleZeroWin(
+                    userId.toString(),
+                    cashOutTranId,
+                    roundId,
+                    "Table cash-out (0 chips)",
+                    Map.of("tableId", tableId.toString(), "roundId", roundId, "chips", 0)
             );
         }
         seatEscrows.remove(seatKey(tableId, userId));
@@ -867,6 +876,22 @@ public class TableService {
                 closeEscrowSettled(escrow.getId());
             }
         }
+    }
+
+    private String resolveSeatRoundId(UUID tableId, UUID userId, String knownEscrowId) {
+        if (knownEscrowId != null && !knownEscrowId.isBlank()) {
+            var known = stakeEscrowService.find(knownEscrowId);
+            if (known.isPresent() && known.get().getRoundId() != null && !known.get().getRoundId().isBlank()) {
+                return known.get().getRoundId();
+            }
+            if (knownEscrowId.startsWith("STAKE_")) {
+                return knownEscrowId;
+            }
+        }
+        return stakeEscrowService.findOpenForPlayerAtTable(userId.toString(), tableId.toString())
+                .map(com.poker.wallet.StakeEscrow::getRoundId)
+                .filter(id -> id != null && !id.isBlank())
+                .orElse(tableId.toString());
     }
 
     private void closeEscrowSettled(String escrowId) {

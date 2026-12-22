@@ -47,7 +47,12 @@ public class StakeEscrowService {
     }
 
     public void open(String escrowId, String playerId, long amount, String tableId, String gameId) {
+        open(escrowId, playerId, amount, tableId, gameId, gameId);
+    }
+
+    public void open(String escrowId, String playerId, long amount, String tableId, String gameId, String roundId) {
         StakeEscrow doc = new StakeEscrow(escrowId, playerId, amount, Status.OPEN.name(), instanceProperties.getInstanceId(), tableId, gameId);
+        doc.setRoundId(roundId);
         try {
             repository.insert(doc);
         } catch (DuplicateKeyException ignored) {
@@ -81,16 +86,16 @@ public class StakeEscrowService {
         if (amount <= 0) {
             throw new IllegalArgumentException("Buy-in amount must be positive");
         }
-        open(explicitKey, playerId, amount, null, null);
+        open(explicitKey, playerId, amount, null, explicitKey, explicitKey);
         try {
             wallet.debit(
                     playerId,
                     BigDecimal.valueOf(amount),
                     WalletService.TX_GAME_ENTRY_STAKE,
                     explicitKey,
-                    null,
+                    explicitKey,
                     description != null ? description : "Table buy-in",
-                    Map.of("amount", amount)
+                    Map.of("amount", amount, "roundId", explicitKey)
             );
             return explicitKey;
         } catch (RuntimeException ex) {
@@ -111,16 +116,20 @@ public class StakeEscrowService {
         if (amount <= 0) {
             throw new IllegalArgumentException("Rebuy amount must be positive");
         }
-        open(explicitKey, playerId, amount, tableId, null);
+        String seatRoundId = findOpenForPlayerAtTable(playerId, tableId)
+                .map(StakeEscrow::getRoundId)
+                .filter(id -> id != null && !id.isBlank())
+                .orElse(tableId);
+        open(explicitKey, playerId, amount, tableId, seatRoundId, seatRoundId);
         try {
             wallet.debit(
                     playerId,
                     BigDecimal.valueOf(amount),
                     WalletService.TX_REBUY,
                     explicitKey,
-                    tableId,
+                    seatRoundId,
                     "Table rebuy",
-                    Map.of("tableId", tableId)
+                    Map.of("tableId", tableId, "roundId", seatRoundId)
             );
             return explicitKey;
         } catch (RuntimeException ex) {
@@ -228,15 +237,18 @@ public class StakeEscrowService {
             return false;
         }
         String refundKey = "REFUND_" + escrowId;
+        String roundId = escrow.getRoundId() != null && !escrow.getRoundId().isBlank()
+                ? escrow.getRoundId()
+                : (escrow.getGameId() != null && !escrow.getGameId().isBlank() ? escrow.getGameId() : escrowId);
         try {
             wallet.credit(
                     escrow.getPlayerId(),
                     BigDecimal.valueOf(escrow.getAmount()),
                     WalletService.TX_GAME_ENTRY_REFUND,
                     refundKey,
-                    escrow.getGameId(),
+                    roundId,
                     reason != null ? reason : "Entry returned",
-                    Map.of("escrowId", escrowId)
+                    Map.of("escrowId", escrowId, "roundId", roundId)
             );
             Instant now = Instant.now();
             repository.findById(escrowId).ifPresent(doc -> {

@@ -153,6 +153,17 @@ public class WalletService {
                 .orElseGet(() -> applyChange(playerId, amount, type, idempotencyKey, gameId, description, meta));
     }
 
+    /** Records a zero-win settlement for an operator round when a player busts with 0 chips remaining. */
+    public Optional<WalletTransaction> settleZeroWin(
+            String playerId,
+            String idempotencyKey,
+            String gameId,
+            String description,
+            Map<String, Object> meta
+    ) {
+        return applyOperatorChange(playerId, BigDecimal.ZERO, TX_TABLE_CASH_OUT, idempotencyKey, gameId, description, meta, false);
+    }
+
     public WalletTransaction debit(
             String playerId,
             BigDecimal amount,
