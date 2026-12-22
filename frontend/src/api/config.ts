@@ -1,4 +1,4 @@
-import { apiRequest } from './http'
+import { http } from '@/api/http'
 
 export interface PlatformFeatureFlags {
   tournamentsEnabled: boolean
@@ -12,7 +12,7 @@ const DEFAULT_FLAGS: PlatformFeatureFlags = {
 
 export async function fetchPlatformFeatureFlags(): Promise<PlatformFeatureFlags> {
   try {
-    const res = await apiRequest<Partial<PlatformFeatureFlags>>('/api/config/features')
+    const res = await http<Partial<PlatformFeatureFlags>>('/api/config/features')
     return {
       tournamentsEnabled: res.tournamentsEnabled !== false,
       createRoomEnabled: res.createRoomEnabled !== false,
