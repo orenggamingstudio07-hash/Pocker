@@ -140,10 +140,12 @@ export async function updateRulesetConfig(req: AdminAuthRequest, res: Response):
 
     // Record audit log
     await AuditLog.create({
+      adminId: String(req.adminUser?.id || req.adminUser?.username || 'SYSTEM'),
+      adminUsername: req.adminUser?.username || 'SYSTEM',
       action: 'UPDATE_RULESET_CONFIG',
-      performedBy: req.adminUser?.username || 'SYSTEM',
-      target: vId,
+      resource: `ruleset:${vId}`,
       details: { updates },
+      ipAddress: req.ip,
     });
 
     res.json({
@@ -197,10 +199,12 @@ export async function updateFeatureFlags(req: AdminAuthRequest, res: Response): 
     ).lean();
 
     await AuditLog.create({
+      adminId: String(req.adminUser?.id || req.adminUser?.username || 'SYSTEM'),
+      adminUsername: req.adminUser?.username || 'SYSTEM',
       action: 'UPDATE_FEATURE_FLAGS',
-      performedBy: req.adminUser?.username || 'SYSTEM',
-      target: 'global',
+      resource: 'platform_feature_flags:global',
       details: updateFields,
+      ipAddress: req.ip,
     });
 
     res.json({
