@@ -11,7 +11,8 @@ public final class PlayerState {
                            List<Boolean> cardExposed,
                            int betThisRound, int lastActionBet, int handContribution, boolean folded, boolean allIn,
                            boolean actedThisRound, boolean raiseAllowed, boolean connected, boolean drawCompleted,
-                           boolean waitingForBigBlind) {
+                           boolean waitingForBigBlind, boolean disconnectGraceUsedThisHand,
+                           int consecutiveTimeouts, boolean sittingOut, java.time.Instant sitOutSince) {
         public Snapshot {
             holeCards = List.copyOf(holeCards);
             cardExposed = cardExposed == null ? List.of() : List.copyOf(cardExposed);
@@ -19,7 +20,8 @@ public final class PlayerState {
     }
     public Snapshot snapshot() {
         return new Snapshot(playerId, username, seat, chipStack, holeCards, cardExposed, betThisRound, lastActionBet,
-                handContribution, folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted, waitingForBigBlind);
+                handContribution, folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted,
+                waitingForBigBlind, disconnectGraceUsedThisHand, consecutiveTimeouts, sittingOut, sitOutSince);
     }
     public static PlayerState restore(Snapshot s) {
         PlayerState p = new PlayerState(s.playerId(), s.username(), s.seat(), s.chipStack());
@@ -32,6 +34,10 @@ public final class PlayerState {
         p.folded = s.folded(); p.allIn = s.allIn(); p.actedThisRound = s.actedThisRound();
         p.raiseAllowed = s.raiseAllowed(); p.connected = s.connected(); p.drawCompleted = s.drawCompleted();
         p.waitingForBigBlind = s.waitingForBigBlind();
+        p.disconnectGraceUsedThisHand = s.disconnectGraceUsedThisHand();
+        p.consecutiveTimeouts = s.consecutiveTimeouts();
+        p.sittingOut = s.sittingOut();
+        p.sitOutSince = s.sitOutSince();
         return p;
     }
 
@@ -51,6 +57,10 @@ public final class PlayerState {
     private boolean connected = true;
     private boolean drawCompleted;
     private boolean waitingForBigBlind;
+    private boolean disconnectGraceUsedThisHand;
+    private int consecutiveTimeouts;
+    private boolean sittingOut;
+    private java.time.Instant sitOutSince;
 
     public PlayerState(String playerId, String username, int seat, int chipStack) {
         this.playerId = Objects.requireNonNull(playerId, "playerId is required");
@@ -230,6 +240,46 @@ public final class PlayerState {
         this.waitingForBigBlind = waitingForBigBlind;
     }
 
+    public boolean isDisconnectGraceUsedThisHand() {
+        return disconnectGraceUsedThisHand;
+    }
+
+    public void setDisconnectGraceUsedThisHand(boolean disconnectGraceUsedThisHand) {
+        this.disconnectGraceUsedThisHand = disconnectGraceUsedThisHand;
+    }
+
+    public int getConsecutiveTimeouts() {
+        return consecutiveTimeouts;
+    }
+
+    public void incrementConsecutiveTimeouts() {
+        this.consecutiveTimeouts++;
+    }
+
+    public void setConsecutiveTimeouts(int consecutiveTimeouts) {
+        this.consecutiveTimeouts = consecutiveTimeouts;
+    }
+
+    public void resetConsecutiveTimeouts() {
+        this.consecutiveTimeouts = 0;
+    }
+
+    public boolean isSittingOut() {
+        return sittingOut;
+    }
+
+    public void setSittingOut(boolean sittingOut) {
+        this.sittingOut = sittingOut;
+    }
+
+    public java.time.Instant getSitOutSince() {
+        return sitOutSince;
+    }
+
+    public void setSitOutSince(java.time.Instant sitOutSince) {
+        this.sitOutSince = sitOutSince;
+    }
+
     void setRaiseAllowed(boolean raiseAllowed) {
         this.raiseAllowed = raiseAllowed;
     }
@@ -261,6 +311,7 @@ public final class PlayerState {
         actedThisRound = false;
         raiseAllowed = true;
         drawCompleted = false;
+        disconnectGraceUsedThisHand = false;
     }
 
     void setConnected(boolean connected) {

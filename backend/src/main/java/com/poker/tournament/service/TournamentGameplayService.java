@@ -317,9 +317,10 @@ public class TournamentGameplayService {
                 if (legal.allows(ActionType.CHECK)) {
                     timeoutMove = new Move(UUID.fromString(actor.getPlayerId()), null, ActionType.CHECK, 0);
                 } else if (legal.allows(ActionType.DISCARD)) {
+                    int lastIndex = Math.max(0, actor.getHoleCards().size() - 1);
                     timeoutMove = engine.state().isDrawActive()
                             ? new Move(UUID.fromString(actor.getPlayerId()), null, ActionType.DISCARD, 0, List.of())
-                            : new Move(UUID.fromString(actor.getPlayerId()), null, ActionType.DISCARD, 0);
+                            : new Move(UUID.fromString(actor.getPlayerId()), null, ActionType.DISCARD, lastIndex);
                 } else {
                     timeoutMove = new Move(UUID.fromString(actor.getPlayerId()), null, ActionType.FOLD, 0);
                 }

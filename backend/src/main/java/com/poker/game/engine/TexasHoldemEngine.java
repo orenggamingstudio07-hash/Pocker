@@ -250,10 +250,10 @@ public class TexasHoldemEngine {
         this.deck = Objects.requireNonNull(preparedDeck, "deck is required");
         // Rebuys are funded by TableService from the player wallet (bots are house-funded).
         List<PlayerState> allWithChips = playersWithChips();
-        if (allWithChips.size() < 2) {
+        List<PlayerState> eligible = resolveEligiblePlayers(allWithChips);
+        if (eligible.size() < 2) {
             throw GameActionException.invalid("Need at least two players with chips to start a hand.");
         }
-        List<PlayerState> eligible = resolveEligiblePlayers(allWithChips);
         if (state.isHandInProgress() || state.isBettingActive()) {
             throw GameActionException.alreadyStarted();
         }
@@ -324,6 +324,7 @@ public class TexasHoldemEngine {
         }
         actor.markActed();
         actor.setLastActionBet(state.getCurrentBet());
+        actor.resetConsecutiveTimeouts();
         state.addEvent("PLAYER_ACTION", actor.getUsername() + " " + action.type().name().toLowerCase());
         afterAction();
     }
@@ -1253,26 +1254,41 @@ public class TexasHoldemEngine {
         }
     }
 
+    public void sitIn(String playerId) {
+        PlayerState player = requirePlayer(playerId);
+        if (!player.isSittingOut()) {
+            return;
+        }
+        player.setSittingOut(false);
+        player.setSitOutSince(null);
+        player.resetConsecutiveTimeouts();
+        if (!variant.requiresStudStreets() && (state.getHandNumber() > 0 || state.getLastBigBlindSeat() >= 0)) {
+            player.setWaitingForBigBlind(true);
+        }
+        state.addEvent("PLAYER_SAT_IN", player.getUsername() + " returned from sit-out");
+    }
+
     private List<PlayerState> resolveEligiblePlayers(List<PlayerState> allWithChips) {
+        List<PlayerState> active = allWithChips.stream().filter(p -> !p.isSittingOut()).toList();
         if (variant.requiresStudStreets() || state.getLastBigBlindSeat() < 0) {
-            for (PlayerState p : allWithChips) {
+            for (PlayerState p : active) {
                 p.setWaitingForBigBlind(false);
             }
-            return allWithChips;
+            return active;
         }
-        int nextBB = turnManager.nextSeat(state, state.getLastBigBlindSeat(), allWithChips::contains);
+        int nextBB = turnManager.nextSeat(state, state.getLastBigBlindSeat(), active::contains);
         List<PlayerState> ready = new ArrayList<>();
-        for (PlayerState p : allWithChips) {
+        for (PlayerState p : active) {
             if (!p.isWaitingForBigBlind() || p.getSeat() == nextBB) {
                 p.setWaitingForBigBlind(false);
                 ready.add(p);
             }
         }
         if (ready.size() < 2) {
-            for (PlayerState p : allWithChips) {
+            for (PlayerState p : active) {
                 p.setWaitingForBigBlind(false);
             }
-            return allWithChips;
+            return active;
         }
         return ready;
     }

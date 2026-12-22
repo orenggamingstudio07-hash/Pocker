@@ -8,10 +8,12 @@ import com.poker.game.engine.GameActionException;
 import com.poker.service.TableService;
 import com.poker.tournament.service.TournamentGameplayService;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Controller;
 
 import java.security.Principal;
@@ -23,20 +25,33 @@ public class GameWsController {
     private final TableService tableService;
     private final GameBroadcaster broadcaster;
     private final TournamentGameplayService tournament;
+    private final GameSessionRegistry sessionRegistry;
 
     public GameWsController(TableService tableService, GameBroadcaster broadcaster, TournamentGameplayService tournament) {
+        this(tableService, broadcaster, tournament, null);
+    }
+
+    @Autowired
+    public GameWsController(TableService tableService, GameBroadcaster broadcaster, TournamentGameplayService tournament, GameSessionRegistry sessionRegistry) {
         this.tableService = tableService;
         this.broadcaster = broadcaster;
         this.tournament = tournament;
+        this.sessionRegistry = sessionRegistry;
     }
 
     @MessageMapping("/game/{gameId}/action")
     public void action(
             @DestinationVariable UUID gameId,
             @Valid GameActionRequest request,
-            Principal principal
+            Principal principal,
+            StompHeaderAccessor accessor
     ) {
         UUID userId = UUID.fromString(principal.getName());
+        if (sessionRegistry != null && accessor != null && accessor.getSessionId() != null
+                && !sessionRegistry.isActiveSession(accessor.getSessionId(), userId, gameId)) {
+            broadcaster.sendError(gameId, userId, "DEVICE_REPLACED", "A newer device is active for this table.");
+            return;
+        }
         try {
             if (tableService.isTournamentTable(gameId)) tournament.act(gameId, userId, request);
             else tableService.applyAction(gameId, userId, request);

@@ -13,17 +13,44 @@ public class GameSessionRegistry {
     private final Map<String, SessionBinding> sessions = new ConcurrentHashMap<>();
     private final Map<UUID, Set<UUID>> subscribersByTable = new ConcurrentHashMap<>();
     private final Map<String, Integer> seatsByUserTable = new ConcurrentHashMap<>();
+    private final Map<String, String> activeSessionByUserTable = new ConcurrentHashMap<>();
 
-    public synchronized void subscribe(String sessionId, UUID userId, UUID tableId) {
+    public synchronized String subscribe(String sessionId, UUID userId, UUID tableId) {
         var binding = new SessionBinding(userId, tableId);
-        if (binding.equals(sessions.get(sessionId))) return;
+        if (binding.equals(sessions.get(sessionId))) {
+            activeSessionByUserTable.put(key(userId, tableId), sessionId);
+            return null;
+        }
         removeSession(sessionId);
+        String k = key(userId, tableId);
+        String previousSession = activeSessionByUserTable.put(k, sessionId);
+        if (previousSession != null && !previousSession.equals(sessionId)) {
+            removeSessionInternal(previousSession);
+        } else {
+            previousSession = null;
+        }
         sessions.put(sessionId, binding);
         subscribersByTable.computeIfAbsent(tableId, id -> ConcurrentHashMap.newKeySet()).add(userId);
-        seatsByUserTable.merge(key(userId, tableId), 1, Integer::sum);
+        seatsByUserTable.merge(k, 1, Integer::sum);
+        return previousSession;
+    }
+
+    public boolean isActiveSession(String sessionId, UUID userId, UUID tableId) {
+        if (sessionId == null || userId == null || tableId == null) {
+            return false;
+        }
+        return sessionId.equals(activeSessionByUserTable.get(key(userId, tableId)));
     }
 
     public synchronized SessionBinding removeSession(String sessionId) {
+        SessionBinding binding = removeSessionInternal(sessionId);
+        if (binding != null) {
+            activeSessionByUserTable.remove(key(binding.userId(), binding.tableId()), sessionId);
+        }
+        return binding;
+    }
+
+    private SessionBinding removeSessionInternal(String sessionId) {
         SessionBinding binding = sessions.remove(sessionId);
         if (binding == null) {
             return null;

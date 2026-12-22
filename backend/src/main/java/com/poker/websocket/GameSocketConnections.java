@@ -23,6 +23,16 @@ public class GameSocketConnections {
     }
 
     public void closed(String id) { open.remove(id); }
+
+    public void closeSession(String sessionId) {
+        if (sessionId == null) return;
+        Connection conn = open.remove(sessionId);
+        if (conn != null) {
+            try { conn.socket().close(CloseStatus.POLICY_VIOLATION.withReason("DEVICE_REPLACED")); }
+            catch (IOException ignored) { /* Already closed. */ }
+        }
+    }
+
     public int count() { return open.size(); }
 
     @Scheduled(fixedDelay = 1000)

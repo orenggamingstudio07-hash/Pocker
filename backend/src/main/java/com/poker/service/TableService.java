@@ -105,6 +105,8 @@ public class TableService {
     private final Map<UUID, List<HandHistoryService.DepartedParticipant>> departedDuringHand = new ConcurrentHashMap<>();
     private final Set<String> processedRequestIds = ConcurrentHashMap.newKeySet();
     private final ConcurrentLinkedQueue<String> processedRequestIdOrder = new ConcurrentLinkedQueue<>();
+    private final Map<String, String> activeDeviceByUserTable = new ConcurrentHashMap<>();
+    private final Map<String, Set<String>> retiredDevicesByUserTable = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicBoolean draining = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     public boolean isDraining() {
@@ -992,11 +994,32 @@ public class TableService {
     }
 
     public TableStateResponse getState(UUID tableId, UUID userId) {
+        return getState(tableId, userId, null);
+    }
+
+    public TableStateResponse getState(UUID tableId, UUID userId, String deviceId) {
         PokerTable table = requireTable(tableId);
         requireUser(userId);
         synchronized (lockFor(tableId)) {
+            assertDeviceActiveOrRegister(tableId, userId, deviceId);
             TexasHoldemEngine engine = engineFor(table);
             return TableMapper.toSanitizedState(table, engine, userId, syncTurnTimer(table, engine));
+        }
+    }
+
+    public void assertDeviceActiveOrRegister(UUID tableId, UUID userId, String deviceId) {
+        if (deviceId == null || deviceId.isBlank()) {
+            return;
+        }
+        String key = tableId + ":" + userId;
+        Set<String> retired = retiredDevicesByUserTable.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet());
+        if (retired.contains(deviceId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DEVICE_REPLACED",
+                    "A newer device is active for this table.");
+        }
+        String previous = activeDeviceByUserTable.put(key, deviceId);
+        if (previous != null && !previous.equals(deviceId)) {
+            retired.add(previous);
         }
     }
 
@@ -1054,7 +1077,15 @@ public class TableService {
             int communityBefore = state.getCommunityCards().size();
             try {
                 verifyActiveOwnershipFence(table);
+                int prevTimeouts = actor.getConsecutiveTimeouts();
                 engine.apply(action);
+                actor.setConsecutiveTimeouts(prevTimeouts + 1);
+                if (actor.getConsecutiveTimeouts() >= 2
+                        && !actor.isSittingOut()
+                        && !com.poker.bot.BotIdentity.isBotUsername(actor.getUsername())) {
+                    actor.setSittingOut(true);
+                    actor.setSitOutSince(Instant.now());
+                }
             } catch (RuntimeException ex) {
                 log.warn("Turn timeout action failed at {}: {}", tableId, ex.getMessage());
                 turnTimers.remove(tableId);
@@ -1077,7 +1108,9 @@ public class TableService {
             return PlayerAction.check(playerId);
         }
         if (legal.allows(ActionType.DISCARD)) {
-            return state.isDrawActive() ? PlayerAction.draw(playerId, List.of()) : PlayerAction.discard(playerId, 0);
+            PlayerState actor = state.player(playerId);
+            int lastIndex = actor == null ? 0 : Math.max(0, actor.getHoleCards().size() - 1);
+            return state.isDrawActive() ? PlayerAction.draw(playerId, List.of()) : PlayerAction.discard(playerId, lastIndex);
         }
         if (legal.allows(ActionType.FOLD)) {
             return PlayerAction.fold(playerId);
@@ -1101,9 +1134,13 @@ public class TableService {
                 ? DealTiming.dealAnimationMs(state.getPlayers().size(), Variants.create(table.getVariant()).getInitialHoleCards())
                 : 0;
         PlayerState actor = state.currentPlayer();
-        long disconnectGraceMs = (!actor.isConnected() && !com.poker.bot.BotIdentity.isBotUsername(actor.getUsername()))
-                ? 10_000L
-                : 0L;
+        long disconnectGraceMs = 0L;
+        if (!actor.isConnected()
+                && !actor.isDisconnectGraceUsedThisHand()
+                && !com.poker.bot.BotIdentity.isBotUsername(actor.getUsername())) {
+            disconnectGraceMs = 30_000L;
+            actor.setDisconnectGraceUsedThisHand(true);
+        }
         Instant deadline = Instant.now().plusMillis(dealLeadMs + tableProperties.getTurnSeconds() * 1000L + disconnectGraceMs);
         turnTimers.put(table.getId(), new TurnTimer(signature, state.getHandNumber(), deadline));
         return deadline;
@@ -1209,7 +1246,65 @@ public class TableService {
             PlayerState live = engine.state().player(userId.toString());
             boolean reconnect = connected && live != null && !live.isConnected();
             engine.setConnected(userId.toString(), connected);
+            if (!connected && live != null && !live.isDisconnectGraceUsedThisHand()
+                    && !com.poker.bot.BotIdentity.isBotUsername(live.getUsername())) {
+                PlayerState current = engine.state().currentPlayer();
+                if (current != null && current.getPlayerId().equals(live.getPlayerId())) {
+                    TurnTimer timer = turnTimers.get(tableId);
+                    if (timer != null && timer.signature().equals(turnSignature(engine.state()))) {
+                        live.setDisconnectGraceUsedThisHand(true);
+                        turnTimers.put(tableId, new TurnTimer(
+                                timer.signature(), timer.handNumber(), timer.deadline().plusMillis(30_000L)));
+                    }
+                }
+            }
             return reconnect;
+        }
+    }
+
+    public TableStateResponse sitIn(UUID tableId, UUID userId) {
+        synchronized (lockFor(tableId)) {
+            PokerTable table = requireTable(tableId);
+            TexasHoldemEngine engine = engineFor(table);
+            engine.sitIn(userId.toString());
+            syncStatusAndStacks(table, engine);
+            saveAndCache(table);
+            publish(tableId, WsEventType.PLAYER_RECONNECTED);
+            return TableMapper.toSanitizedState(table, engine, userId, syncTurnTimer(table, engine));
+        }
+    }
+
+    @Scheduled(fixedDelay = 15_000)
+    public void evictTimedOutSitOutPlayers() {
+        evictTimedOutSitOutPlayers(Instant.now());
+    }
+
+    public void evictTimedOutSitOutPlayers(Instant now) {
+        Instant cutoff = now.minusSeconds(300);
+        for (UUID tableId : new ArrayList<>(engines.keySet())) {
+            List<UUID> toEvict = new ArrayList<>();
+            synchronized (lockFor(tableId)) {
+                PokerTable table = findCashTableCached(tableId);
+                if (table == null || table.isTournament()) {
+                    continue;
+                }
+                TexasHoldemEngine engine = engines.get(tableId);
+                if (engine == null) {
+                    continue;
+                }
+                for (PlayerState ps : engine.state().getPlayers()) {
+                    if (ps.isSittingOut() && ps.getSitOutSince() != null && !ps.getSitOutSince().isAfter(cutoff)) {
+                        toEvict.add(UUID.fromString(ps.getPlayerId()));
+                    }
+                }
+            }
+            for (UUID userId : toEvict) {
+                try {
+                    leaveTable(tableId, userId);
+                } catch (RuntimeException ex) {
+                    log.debug("Sit-out eviction deferred for {} at {}: {}", userId, tableId, ex.getMessage());
+                }
+            }
         }
     }
 

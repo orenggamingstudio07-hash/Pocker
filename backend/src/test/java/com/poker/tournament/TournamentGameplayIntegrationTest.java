@@ -821,7 +821,8 @@ class TournamentGameplayIntegrationTest extends AbstractMongoTest {
         // Fresh worker (restart) advances to Hand 2: BB must advance from 2 -> 3, with Dead SB (-1) and BTN=1
         var second = worker(f.now().plusSeconds(8));
         second.advance(f.table());
-        var hand2 = state(second, f);
+        var survivor = playerAt(f, 0);
+        var hand2 = second.state(f.table(), survivor);
         assertEquals(2, hand2.handNumber());
         assertEquals(3, hand2.bigBlindSeat());
         assertEquals(-1, hand2.smallBlindSeat());
@@ -836,7 +837,7 @@ class TournamentGameplayIntegrationTest extends AbstractMongoTest {
         assertEquals(-1, legacy.resolvedPreviousLastBigBlindSeat());
         assertEquals(-1, legacy.resolvedLastBigBlindSeat());
         mongo.updateFirst(tableById(f), new Update().set("gameplay", legacy), PokerTable.class);
-        var replayed = state(worker(f.now().plusSeconds(9)), f);
+        var replayed = worker(f.now().plusSeconds(9)).state(f.table(), survivor);
         assertEquals(2, replayed.handNumber());
         assertEquals(1, replayed.dealerSeat());
     }

@@ -42,7 +42,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.setApplicationDestinationPrefixes("/app");
         registry.setUserDestinationPrefix("/user");
         registry.enableSimpleBroker("/topic", "/queue")
-                .setHeartbeatValue(new long[] {10_000, 10_000})
+                .setHeartbeatValue(new long[] {5_000, 5_000})
                 .setTaskScheduler(heartbeatScheduler());
     }
 

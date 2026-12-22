@@ -322,6 +322,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
         reconnectNow()
+        void load()
       }
     }
     window.addEventListener('online', handleOnline)

@@ -26,6 +26,7 @@ public class GameSessionEventListener {
     private final GameBroadcaster broadcaster;
     private final ApplicationEventPublisher events;
     private final TournamentGameplayService tournamentGameplayService;
+    private final GameSocketConnections socketConnections;
 
     public GameSessionEventListener(
             GameSessionRegistry sessionRegistry,
@@ -33,7 +34,7 @@ public class GameSessionEventListener {
             GameBroadcaster broadcaster,
             ApplicationEventPublisher events
     ) {
-        this(sessionRegistry, tableService, broadcaster, events, null);
+        this(sessionRegistry, tableService, broadcaster, events, null, null);
     }
 
     @Autowired
@@ -42,13 +43,15 @@ public class GameSessionEventListener {
             TableService tableService,
             GameBroadcaster broadcaster,
             ApplicationEventPublisher events,
-            TournamentGameplayService tournamentGameplayService
+            TournamentGameplayService tournamentGameplayService,
+            GameSocketConnections socketConnections
     ) {
         this.sessionRegistry = sessionRegistry;
         this.tableService = tableService;
         this.broadcaster = broadcaster;
         this.events = events;
         this.tournamentGameplayService = tournamentGameplayService;
+        this.socketConnections = socketConnections;
     }
 
     @EventListener
@@ -66,12 +69,18 @@ public class GameSessionEventListener {
                     broadcaster.sendError(tableId, userId, "VARIANT_NOT_SUPPORTED", "Tournament table is not available on this instance.");
                     return;
                 }
-                sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+                String replaced = sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+                if (replaced != null && socketConnections != null) {
+                    socketConnections.closeSession(replaced);
+                }
                 broadcaster.sendTournamentToUser(tableId, userId, WsEventType.GAME_STATE);
                 return;
             }
             tableService.assertCashTableSupported(tableId);
-            sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+            String replaced = sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
+            if (replaced != null && socketConnections != null) {
+                socketConnections.closeSession(replaced);
+            }
             boolean reconnected = tableService.markConnected(tableId, userId, true);
             broadcaster.sendToUser(tableId, userId, WsEventType.GAME_STATE);
             if (reconnected) {

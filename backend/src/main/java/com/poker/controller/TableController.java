@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -149,13 +150,23 @@ public class TableController {
         return tableService.startTable(id, userId(jwt));
     }
 
+    @PostMapping("/{id}/sit-in")
+    @Operation(summary = "Return from sit-out on a cash table")
+    public TableStateResponse sitIn(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        return tableService.sitIn(id, userId(jwt));
+    }
+
     @GetMapping("/{id}/state")
     @Operation(summary = "Get sanitized table state for the current player")
     public TableStateResponse state(
             @PathVariable UUID id,
-            @AuthenticationPrincipal Jwt jwt
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
-        return tableService.getState(id, userId(jwt));
+        return tableService.getState(id, userId(jwt), deviceId);
     }
 
     private static UUID userId(Jwt jwt) {

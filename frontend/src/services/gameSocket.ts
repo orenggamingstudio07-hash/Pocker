@@ -92,8 +92,9 @@ export class GameSocket {
       const client = new Client({
         brokerURL: wsBrokerUrl(),
         reconnectDelay: WS_RECONNECT_MS,
-        heartbeatIncoming: 10_000,
-        heartbeatOutgoing: 10_000,
+        heartbeatIncoming: 5_000,
+        heartbeatOutgoing: 5_000,
+        heartbeatToleranceMultiplier: 3,
         beforeConnect: () => {
           if (useAuthStore.getState().sessionBlocked) {
             this.manualClose = true
