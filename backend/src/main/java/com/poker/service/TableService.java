@@ -703,6 +703,9 @@ public class TableService {
             GameStatus gameStatusBefore = engine.state().getStatus();
             try {
                 verifyActiveOwnershipFence(table);
+                if (table.getPendingSettlement() != null) {
+                    flushPendingSettlement(table, engine);
+                }
                 removeDepartedEnginePlayers(table, engine);
                 if (!evictExpiredOperatorPlayers(table, engine)) {
                     throw new ApiException(HttpStatus.UNAUTHORIZED, "OPERATOR_SESSION_EXPIRED",
@@ -755,6 +758,9 @@ public class TableService {
             List<HandHistoryService.DepartedParticipant> departedBefore = snapshotDeparted(tableId);
             try {
                 verifyActiveOwnershipFence(table);
+                if (table.getPendingSettlement() != null) {
+                    flushPendingSettlement(table, engine);
+                }
                 removeDepartedEnginePlayers(table, engine);
                 if (!evictExpiredOperatorPlayers(table, engine)) {
                     engine.state().setStatus(GameStatus.WAITING);
@@ -1135,6 +1141,7 @@ public class TableService {
             TexasHoldemEngine.Snapshot engineBefore = engine.snapshot();
             List<PokerTablePlayer> playersBefore = table.snapshotPlayers();
             TableStatus statusBefore = table.getStatus();
+            PokerTable.PendingHandSettlement pendingBefore = table.getPendingSettlement();
             GameStatus before = engine.state().getStatus();
             int communityBefore = engine.state().getCommunityCards().size();
             try {
@@ -1148,6 +1155,7 @@ public class TableService {
             } catch (RuntimeException ex) {
                 engines.put(tableId, TexasHoldemEngine.restore(engineBefore));
                 table.restoreSnapshot(statusBefore, playersBefore);
+                table.setPendingSettlement(pendingBefore);
                 throw ex;
             }
             recordIfHandCompleted(table, engine, before);
@@ -1562,6 +1570,9 @@ public class TableService {
     }
 
     private void preparePendingSettlement(PokerTable table, TexasHoldemEngine engine) {
+        if (table.getPendingSettlement() != null) {
+            throw new IllegalStateException("Previous hand settlement is still pending for table " + table.getId());
+        }
         UUID tableId = table.getId();
         Map<String, Integer> starts = handStartStacks.getOrDefault(tableId, Map.of());
         Set<String> humans = new LinkedHashSet<>(handHumanIds.getOrDefault(tableId, Set.of()));

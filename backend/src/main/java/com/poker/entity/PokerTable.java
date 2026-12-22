@@ -315,7 +315,6 @@ public class PokerTable extends BaseDocument {
 
     public void restoreSnapshot(TableStatus savedStatus, List<PokerTablePlayer> savedPlayers) {
         this.status = savedStatus;
-        this.pendingSettlement = null;
         this.players.clear();
         if (savedPlayers != null) {
             this.players.addAll(savedPlayers);

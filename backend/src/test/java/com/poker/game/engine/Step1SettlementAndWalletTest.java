@@ -581,6 +581,90 @@ class Step1SettlementAndWalletTest {
         assertTrue(p1Stack >= 560);
     }
 
+    @Test
+    void check1_failedSettlementWithoutRestart_blocksNewHandUntilRetrySucceeds() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("Retry Without Restart", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.bot.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.bot.getId().toString();
+        UUID firstId = UUID.fromString(first);
+        UUID secondId = firstId.equals(harness.p1.getId()) ? harness.bot.getId() : harness.p1.getId();
+
+        harness.tableService.applyAction(tableId, firstId, new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.armCrash(CrashPoint.BETWEEN_RAKE_AND_BOT_HOUSE);
+        try {
+            harness.tableService.applyAction(tableId, secondId, new GameActionRequest("CALL", null, null, "c2"));
+        } catch (RuntimeException expected) {
+            // Settlement failed mid-way without server restart
+        }
+
+        // Same TableService instance (no restart): pendingSettlement must block new hands
+        assertFalse(harness.tableService.maybeStartNextHand(tableId));
+        assertEquals(1, harness.tableService.engineSnapshot(tableId).state().getHandNumber());
+        org.junit.jupiter.api.Assertions.assertNotNull(harness.tables.get(tableId).getPendingSettlement());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> harness.tableService.startTable(tableId, harness.p1.getId()));
+        assertEquals(1, harness.tableService.engineSnapshot(tableId).state().getHandNumber());
+
+        // Clear transient failure and retry on same TableService -> flushes outbox once and starts hand 2
+        harness.clearCrash();
+        assertTrue(harness.tableService.maybeStartNextHand(tableId));
+        assertEquals(null, harness.tables.get(tableId).getPendingSettlement());
+        assertEquals(2, harness.tableService.engineSnapshot(tableId).state().getHandNumber());
+        assertEquals(1, harness.walletTxs.values().stream()
+                .filter(tx -> tx.getIdempotencyKey().startsWith("RAKE_" + tableId + "_1"))
+                .count());
+        assertEquals(1, harness.walletTxs.values().stream()
+                .filter(tx -> tx.getIdempotencyKey().startsWith("BOT_HOUSE_" + tableId + "_1"))
+                .count());
+        assertEquals(1, harness.handHistories.size());
+    }
+
+    @Test
+    void check2_unmatchedAllInAfterOtherPlayerLeaves_playerStillGetsToCallOrFold() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("Unmatched AllIn", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.joinTable(tableId, harness.p3.getId(), new JoinTableRequest(2));
+
+        PokerTable table = harness.tables.get(tableId);
+        table.getPlayers().stream().filter(p -> harness.p2.getId().equals(p.getUserId()))
+                .findFirst().orElseThrow().setChipStack(400);
+        table.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        TableService svc = harness.newServiceInstance();
+        svc.startTable(tableId, harness.p1.getId());
+
+        // Seat 0 = button (p1), Seat 1 = SB (p2, 400), Seat 2 = BB (p3, 1000).
+        // Preflop first to act is Seat 0 (p1): p1 calls 20, p2 goes ALL_IN for 400, then Seat 2 (p3) leaves!
+        svc.applyAction(tableId, harness.p1.getId(), new GameActionRequest("CALL", null, null, "p1-call"));
+        svc.applyAction(tableId, harness.p2.getId(), new GameActionRequest("ALL_IN", null, null, "p2-allin"));
+        svc.leaveTable(tableId, harness.p3.getId());
+
+        // p1 still faces an unmatched all-in (20 < 400), so board must NOT run out early
+        var mid = svc.engineSnapshot(tableId);
+        assertEquals(GameStatus.PRE_FLOP, mid.state().getStatus());
+        assertEquals(BettingRound.PRE_FLOP, mid.state().getBettingRound());
+        assertEquals(0, mid.state().getCurrentTurnSeat());
+        LegalActions legal = mid.legalActions(harness.p1.getId().toString());
+        assertTrue(legal.allows(ActionType.CALL));
+        assertTrue(legal.allows(ActionType.FOLD));
+
+        // Now p1 calls 400 -> showdown completes
+        svc.applyAction(tableId, harness.p1.getId(), new GameActionRequest("CALL", null, null, "p1-call-400"));
+        assertEquals(GameStatus.NEXT_HAND, svc.engineSnapshot(tableId).state().getStatus());
+    }
+
     private static final class TableHarness {
         final Map<UUID, PokerTable> tables = new ConcurrentHashMap<>();
         final Map<UUID, User> users = new ConcurrentHashMap<>();
