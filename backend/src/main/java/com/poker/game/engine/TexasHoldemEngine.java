@@ -123,6 +123,12 @@ public class TexasHoldemEngine {
             throw GameActionException.invalid("Players must sit with a positive chip stack.");
         }
         restoreSeat(playerId, username, seat, chips);
+        if (!variant.requiresStudStreets() && (state.getHandNumber() > 0 || state.getLastBigBlindSeat() >= 0)) {
+            PlayerState joined = state.player(playerId);
+            if (joined != null) {
+                joined.setWaitingForBigBlind(true);
+            }
+        }
     }
 
     /** Restores a persisted seat, including a zero-stack seat that will sit out. */
@@ -146,12 +152,18 @@ public class TexasHoldemEngine {
 
     /** Restores the sequence and button before starting a persisted hand. */
     public void restoreHandBoundary(int completedHandNumber, int previousDealerSeat) {
+        restoreHandBoundary(completedHandNumber, previousDealerSeat, -1);
+    }
+
+    public void restoreHandBoundary(int completedHandNumber, int previousDealerSeat, int previousLastBigBlindSeat) {
         if (state.getStatus() != GameStatus.WAITING || state.getHandNumber() != 0 || completedHandNumber < 0
-                || previousDealerSeat < -1 || previousDealerSeat >= config.maxPlayers()) {
+                || previousDealerSeat < -1 || previousDealerSeat >= config.maxPlayers()
+                || previousLastBigBlindSeat < -1 || previousLastBigBlindSeat >= config.maxPlayers()) {
             throw new IllegalArgumentException("Invalid hand boundary.");
         }
         state.setHandNumber(completedHandNumber);
         state.setDealerSeat(previousDealerSeat);
+        state.setLastBigBlindSeat(previousLastBigBlindSeat);
     }
 
     public void setConnected(String playerId, boolean connected) {
@@ -237,10 +249,11 @@ public class TexasHoldemEngine {
     public void startHand(Deck preparedDeck) {
         this.deck = Objects.requireNonNull(preparedDeck, "deck is required");
         // Rebuys are funded by TableService from the player wallet (bots are house-funded).
-        List<PlayerState> eligible = playersWithChips();
-        if (eligible.size() < 2) {
+        List<PlayerState> allWithChips = playersWithChips();
+        if (allWithChips.size() < 2) {
             throw GameActionException.invalid("Need at least two players with chips to start a hand.");
         }
+        List<PlayerState> eligible = resolveEligiblePlayers(allWithChips);
         if (state.isHandInProgress() || state.isBettingActive()) {
             throw GameActionException.alreadyStarted();
         }
@@ -1238,6 +1251,30 @@ public class TexasHoldemEngine {
         if (variant.burnBeforeCommunityDeals()) {
             deck.draw();
         }
+    }
+
+    private List<PlayerState> resolveEligiblePlayers(List<PlayerState> allWithChips) {
+        if (variant.requiresStudStreets() || state.getLastBigBlindSeat() < 0) {
+            for (PlayerState p : allWithChips) {
+                p.setWaitingForBigBlind(false);
+            }
+            return allWithChips;
+        }
+        int nextBB = turnManager.nextSeat(state, state.getLastBigBlindSeat(), allWithChips::contains);
+        List<PlayerState> ready = new ArrayList<>();
+        for (PlayerState p : allWithChips) {
+            if (!p.isWaitingForBigBlind() || p.getSeat() == nextBB) {
+                p.setWaitingForBigBlind(false);
+                ready.add(p);
+            }
+        }
+        if (ready.size() < 2) {
+            for (PlayerState p : allWithChips) {
+                p.setWaitingForBigBlind(false);
+            }
+            return allWithChips;
+        }
+        return ready;
     }
 
     private List<PlayerState> playersWithChips() {

@@ -379,9 +379,9 @@ class TournamentGameplayIntegrationTest extends AbstractMongoTest {
         nextWorker.advance(f.table());
         var headsUp = nextWorker.state(f.table(), winner);
         assertEquals(3, headsUp.handNumber());
-        assertEquals(2, headsUp.dealerSeat());
-        assertEquals(2, headsUp.smallBlindSeat());
-        assertEquals(3, headsUp.bigBlindSeat());
+        assertEquals(3, headsUp.dealerSeat());
+        assertEquals(3, headsUp.smallBlindSeat());
+        assertEquals(2, headsUp.bigBlindSeat());
         assertEquals(6000, supply(headsUp));
         assertEquals("TOURNAMENT_ELIMINATED", assertThrows(ApiException.class,
                 () -> worker(time.plusSeconds(10)).act(f.table(), smaller, request("FOLD", headsUp))).getCode());
@@ -800,6 +800,45 @@ class TournamentGameplayIntegrationTest extends AbstractMongoTest {
         assertEquals(TournamentFinalization.Stage.RECOVERY_REQUIRED, event.getFinalization().stage());
         assertEquals("INVALID_CHAMPION_CANDIDATE", event.getFinalization().reason());
         assertEquals(0, mongo.count(tournamentRows(f), TournamentFinalResult.class));
+    }
+
+    @Test
+    void deadButtonPersistsLastBigBlindSeatAcrossBustsRestartsAndOldSavedHands() {
+        var f = prepare(4);
+        var first = worker(f.now());
+        first.activate(f.id());
+
+        // Hand 1: Seat 0=BTN, Seat 1=SB, Seat 2=BB (deal order: 1,2,3,0, 1,2,3,0). Rig so Seat 0 (AA) busts Seat 2 (KK)!
+        rig(f, "7D KS 2C AS 8C KH 4D AH 3C AC AD 9S 5D TD 6H JC");
+        play(first, f, "FOLD"); // Seat 3 (UTG) folds
+        play(first, f, "ALL_IN"); // Seat 0 (BTN) shoves AA
+        play(first, f, "FOLD"); // Seat 1 (SB) folds
+        play(first, f, "CALL"); // Seat 2 (BB) calls and busts
+
+        var afterHand1 = table(f);
+        assertEquals(2, afterHand1.getGameplay().resolvedLastBigBlindSeat());
+
+        // Fresh worker (restart) advances to Hand 2: BB must advance from 2 -> 3, with Dead SB (-1) and BTN=1
+        var second = worker(f.now().plusSeconds(8));
+        second.advance(f.table());
+        var hand2 = state(second, f);
+        assertEquals(2, hand2.handNumber());
+        assertEquals(3, hand2.bigBlindSeat());
+        assertEquals(-1, hand2.smallBlindSeat());
+        assertEquals(1, hand2.dealerSeat());
+        assertEquals(3, table(f).getGameplay().resolvedLastBigBlindSeat());
+
+        // Also verify an old saved TournamentHand lacking lastBigBlindSeat fields replays and advances cleanly
+        var saved = table(f).getGameplay();
+        var legacy = new TournamentHand(saved.format(), saved.revision(), saved.id(), saved.number(), saved.previousDealer(), saved.dealer(),
+                saved.openingStacks(), saved.deck(), saved.moves(), saved.phase(), saved.street(), saved.turnDeadline(), saved.nextHandAt(),
+                saved.activatedAt(), saved.settledAt(), saved.reason(), saved.event(), saved.blind());
+        assertEquals(-1, legacy.resolvedPreviousLastBigBlindSeat());
+        assertEquals(-1, legacy.resolvedLastBigBlindSeat());
+        mongo.updateFirst(tableById(f), new Update().set("gameplay", legacy), PokerTable.class);
+        var replayed = state(worker(f.now().plusSeconds(9)), f);
+        assertEquals(2, replayed.handNumber());
+        assertEquals(1, replayed.dealerSeat());
     }
 
     private TournamentFinalizationService finalizer(Instant now) {

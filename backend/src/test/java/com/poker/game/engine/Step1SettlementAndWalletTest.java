@@ -665,6 +665,76 @@ class Step1SettlementAndWalletTest {
         assertEquals(GameStatus.NEXT_HAND, svc.engineSnapshot(tableId).state().getStatus());
     }
 
+    @Test
+    void partB2_lastBigBlindSeatSurvivesRestartAndVoidedHand() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("LastBB Restart", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.joinTable(tableId, harness.p3.getId(), new JoinTableRequest(2));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        // Hand 1: 0=BTN, 1=SB, 2=BB -> complete hand 1 by folding to end
+        while (harness.tableService.engineSnapshot(tableId).state().getStatus() != GameStatus.NEXT_HAND) {
+            var st = harness.tableService.engineSnapshot(tableId).state();
+            harness.tableService.applyAction(tableId, UUID.fromString(st.currentPlayer().getPlayerId()),
+                    new GameActionRequest("FOLD", null, null, UUID.randomUUID().toString()));
+        }
+        assertEquals(2, harness.tables.get(tableId).getLastBigBlindSeat());
+
+        // Start Hand 2 (BB = Seat 0) and simulate server crash mid-hand (Hand 2 voided)
+        harness.tableService.maybeStartNextHand(tableId);
+        assertEquals(0, harness.tableService.engineSnapshot(tableId).state().getBigBlindSeat());
+        PokerTable persisted = harness.tables.get(tableId);
+        persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+
+        // Restart: Hand 2 is voided, lastBigBlindSeat must still be 2 (from Hand 1)
+        TableService recovered = harness.newServiceInstance();
+        recovered.engineSnapshot(tableId);
+        assertEquals(2, harness.tables.get(tableId).getLastBigBlindSeat());
+
+        // Next hand after recovery: BB advances from 2 -> 0 (not skipped or doubled)
+        assertTrue(recovered.maybeStartNextHand(tableId));
+        assertEquals(0, recovered.engineSnapshot(tableId).state().getBigBlindSeat());
+    }
+
+    @Test
+    void partB5_retryPendingSettlements_retriesAutomaticallyWhenNobodyActs() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("AutoRetry Settlement", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.bot.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.bot.getId().toString();
+        UUID firstId = UUID.fromString(first);
+        UUID secondId = firstId.equals(harness.p1.getId()) ? harness.bot.getId() : harness.p1.getId();
+
+        harness.tableService.applyAction(tableId, firstId, new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.armCrash(CrashPoint.BETWEEN_RAKE_AND_BOT_HOUSE);
+        try {
+            harness.tableService.applyAction(tableId, secondId, new GameActionRequest("CALL", null, null, "c2"));
+        } catch (RuntimeException expected) {
+        }
+        org.junit.jupiter.api.Assertions.assertNotNull(harness.tables.get(tableId).getPendingSettlement());
+
+        // Nobody acts again; scheduled retryPendingSettlements() clears transient failure
+        harness.clearCrash();
+        harness.tableService.retryPendingSettlements();
+        assertEquals(null, harness.tables.get(tableId).getPendingSettlement());
+        assertEquals(1, harness.walletTxs.values().stream()
+                .filter(tx -> tx.getIdempotencyKey().startsWith("BOT_HOUSE_" + tableId + "_1"))
+                .count());
+        assertEquals(1, harness.handHistories.size());
+    }
+
     private static final class TableHarness {
         final Map<UUID, PokerTable> tables = new ConcurrentHashMap<>();
         final Map<UUID, User> users = new ConcurrentHashMap<>();
@@ -712,6 +782,8 @@ class Step1SettlementAndWalletTest {
             });
             when(tableRepo.findById(any(UUID.class))).thenAnswer(inv -> Optional.ofNullable(tables.get(inv.<UUID>getArgument(0))));
             when(tableRepo.findAllByOrderByCreatedAtDesc()).thenAnswer(inv -> new ArrayList<>(tables.values()));
+            when(tableRepo.findByPendingSettlementIsNotNull()).thenAnswer(inv -> tables.values().stream()
+                    .filter(t -> t.getPendingSettlement() != null).toList());
             when(userRepo.findById(any(UUID.class))).thenAnswer(inv -> Optional.ofNullable(users.get(inv.<UUID>getArgument(0))));
 
             WalletAccountRepository accountRepo = mock(WalletAccountRepository.class);

@@ -253,6 +253,106 @@ class Step2BettingRulesTest {
         assertFalse(p0Closed.allows(ActionType.RAISE));
     }
 
+    @Test
+    void partB1_lastActionBetResetsEachStreetAndHand_andSurvivesRollback() {
+        TableConfig cfg = new TableConfig(10, 20, 1000, 6);
+        TexasHoldemEngine engine = new TexasHoldemEngine("last-action-bet", cfg, new TexasHoldemVariant());
+        engine.sitPlayer("p0", "P0", 0, 1000);
+        engine.sitPlayer("p1", "P1", 1, 1000);
+        engine.startHand();
+
+        // Preflop: P0 raises to 60 -> lastActionBet == 60
+        engine.apply(PlayerAction.raise("p0", 60));
+        assertEquals(60, engine.state().player("p0").getLastActionBet());
+        engine.apply(PlayerAction.call("p1"));
+
+        // Flop: lastActionBet must reset to 0 for both players
+        assertEquals(BettingRound.FLOP, engine.state().getBettingRound());
+        assertEquals(0, engine.state().player("p0").getLastActionBet());
+        assertEquals(0, engine.state().player("p1").getLastActionBet());
+
+        // Flop: P1 bets 40 -> snapshot -> P0 raises to 100 -> rollback to snapshot
+        engine.apply(PlayerAction.bet("p1", 40));
+        assertEquals(40, engine.state().player("p1").getLastActionBet());
+        TexasHoldemEngine.Snapshot snap = engine.snapshot();
+        engine.apply(PlayerAction.raise("p0", 100));
+        assertEquals(100, engine.state().player("p0").getLastActionBet());
+        TexasHoldemEngine restored = TexasHoldemEngine.restore(snap);
+        assertEquals(40, restored.state().player("p1").getLastActionBet());
+        assertEquals(0, restored.state().player("p0").getLastActionBet());
+
+        // Fold to end hand and start next hand -> lastActionBet resets to 0
+        restored.apply(PlayerAction.fold("p0"));
+        assertEquals(GameStatus.NEXT_HAND, restored.state().getStatus());
+        restored.startHand();
+        assertEquals(0, restored.state().player("p0").getLastActionBet());
+        assertEquals(0, restored.state().player("p1").getLastActionBet());
+    }
+
+    @Test
+    void partB3_newPlayerJoinedBetweenButtonAndBB_waitsUntilBBReachesSeat() {
+        TableConfig cfg = new TableConfig(10, 20, 1000, 6);
+        TexasHoldemEngine engine = new TexasHoldemEngine("new-player-wait-bb", cfg, new TexasHoldemVariant());
+        engine.sitPlayer("p0", "P0", 0, 1000);
+        engine.sitPlayer("p2", "P2", 2, 1000);
+        engine.sitPlayer("p3", "P3", 3, 1000);
+
+        // Hand 1: 0=BTN, 2=SB, 3=BB (lastBB = 3)
+        engine.startHand();
+        assertEquals(3, engine.state().getBigBlindSeat());
+        foldAllToEnd(engine);
+
+        // New player joins at Seat 1 (between BTN 0 and SB 2)
+        engine.sitPlayer("p1", "P1", 1, 1000);
+        assertTrue(engine.state().player("p1").isWaitingForBigBlind());
+
+        // Hand 2: BB advances from 3 -> 0; Seat 1 is NOT BB yet, so Seat 1 waits (no hole cards dealt)
+        engine.startHand();
+        assertEquals(0, engine.state().getBigBlindSeat());
+        assertEquals(0, engine.state().player("p1").getHoleCards().size());
+        assertTrue(engine.state().player("p1").isWaitingForBigBlind());
+        foldAllToEnd(engine);
+
+        // Hand 3: BB advances from 0 -> 1; Seat 1 IS BB now, posts BB and is dealt in
+        engine.startHand();
+        assertEquals(1, engine.state().getBigBlindSeat());
+        assertEquals(2, engine.state().player("p1").getHoleCards().size());
+        assertFalse(engine.state().player("p1").isWaitingForBigBlind());
+    }
+
+    @Test
+    void partB4_deadButton_previousSmallBlindBusts() {
+        TableConfig cfg = new TableConfig(10, 20, 1000, 6);
+        TexasHoldemEngine engine = new TexasHoldemEngine("db-sb-busts", cfg, new TexasHoldemVariant());
+        engine.sitPlayer("p0", "P0", 0, 1000);
+        engine.sitPlayer("p1", "P1", 1, 1000);
+        engine.sitPlayer("p2", "P2", 2, 1000);
+        engine.sitPlayer("p3", "P3", 3, 1000);
+
+        // Hand 1: 0=BTN, 1=SB, 2=BB
+        engine.startHand();
+        assertEquals(0, engine.state().getDealerSeat());
+        assertEquals(1, engine.state().getSmallBlindSeat());
+        assertEquals(2, engine.state().getBigBlindSeat());
+        foldAllToEnd(engine);
+
+        // Seat 1 (previous SB) busts/leaves
+        engine.leaveSeat("p1");
+
+        // Hand 2: BB advances to Seat 3, SB = Seat 2 (prev BB), BTN stays dead on Seat 0
+        engine.startHand();
+        assertEquals(3, engine.state().getBigBlindSeat());
+        assertEquals(2, engine.state().getSmallBlindSeat());
+        assertEquals(0, engine.state().getDealerSeat());
+        foldAllToEnd(engine);
+
+        // Hand 3: BB advances to Seat 0, SB = Seat 3, BTN = Seat 2
+        engine.startHand();
+        assertEquals(0, engine.state().getBigBlindSeat());
+        assertEquals(3, engine.state().getSmallBlindSeat());
+        assertEquals(2, engine.state().getDealerSeat());
+    }
+
     private static void foldAllToEnd(TexasHoldemEngine engine) {
         int guard = 0;
         while (engine.state().getStatus() != GameStatus.NEXT_HAND && guard++ < 20) {

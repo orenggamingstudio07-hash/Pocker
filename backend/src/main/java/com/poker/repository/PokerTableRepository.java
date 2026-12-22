@@ -25,4 +25,6 @@ public interface PokerTableRepository extends MongoRepository<PokerTable, UUID> 
     Optional<PokerTable> findByRoomCodeIgnoreCase(String roomCode);
 
     boolean existsByRoomCodeIgnoreCase(String roomCode);
+
+    List<PokerTable> findByPendingSettlementIsNotNull();
 }

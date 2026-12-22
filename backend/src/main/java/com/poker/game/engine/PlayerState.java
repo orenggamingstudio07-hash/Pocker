@@ -10,7 +10,8 @@ public final class PlayerState {
     public record Snapshot(String playerId, String username, int seat, int chipStack, List<Card> holeCards,
                            List<Boolean> cardExposed,
                            int betThisRound, int lastActionBet, int handContribution, boolean folded, boolean allIn,
-                           boolean actedThisRound, boolean raiseAllowed, boolean connected, boolean drawCompleted) {
+                           boolean actedThisRound, boolean raiseAllowed, boolean connected, boolean drawCompleted,
+                           boolean waitingForBigBlind) {
         public Snapshot {
             holeCards = List.copyOf(holeCards);
             cardExposed = cardExposed == null ? List.of() : List.copyOf(cardExposed);
@@ -18,7 +19,7 @@ public final class PlayerState {
     }
     public Snapshot snapshot() {
         return new Snapshot(playerId, username, seat, chipStack, holeCards, cardExposed, betThisRound, lastActionBet,
-                handContribution, folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted);
+                handContribution, folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted, waitingForBigBlind);
     }
     public static PlayerState restore(Snapshot s) {
         PlayerState p = new PlayerState(s.playerId(), s.username(), s.seat(), s.chipStack());
@@ -30,6 +31,7 @@ public final class PlayerState {
         p.betThisRound = s.betThisRound(); p.lastActionBet = s.lastActionBet(); p.handContribution = s.handContribution();
         p.folded = s.folded(); p.allIn = s.allIn(); p.actedThisRound = s.actedThisRound();
         p.raiseAllowed = s.raiseAllowed(); p.connected = s.connected(); p.drawCompleted = s.drawCompleted();
+        p.waitingForBigBlind = s.waitingForBigBlind();
         return p;
     }
 
@@ -48,6 +50,7 @@ public final class PlayerState {
     private boolean raiseAllowed = true;
     private boolean connected = true;
     private boolean drawCompleted;
+    private boolean waitingForBigBlind;
 
     public PlayerState(String playerId, String username, int seat, int chipStack) {
         this.playerId = Objects.requireNonNull(playerId, "playerId is required");
@@ -217,6 +220,14 @@ public final class PlayerState {
 
     void setLastActionBet(int lastActionBet) {
         this.lastActionBet = lastActionBet;
+    }
+
+    public boolean isWaitingForBigBlind() {
+        return waitingForBigBlind;
+    }
+
+    void setWaitingForBigBlind(boolean waitingForBigBlind) {
+        this.waitingForBigBlind = waitingForBigBlind;
     }
 
     void setRaiseAllowed(boolean raiseAllowed) {

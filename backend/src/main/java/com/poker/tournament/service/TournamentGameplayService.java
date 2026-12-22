@@ -434,7 +434,8 @@ public class TournamentGameplayService {
     static TournamentHand boundary(TournamentHand hand, Phase phase, Instant next, String reason) {
         return new TournamentHand(hand.format(), hand.revision() + 1, hand.id(), hand.number(), hand.previousDealer(), hand.dealer(),
                 hand.openingStacks(), hand.deck(), hand.moves(), phase, hand.street(), null, next,
-                hand.activatedAt(), hand.settledAt(), reason, WsEventType.GAME_STATE, hand.blind());
+                hand.activatedAt(), hand.settledAt(), reason, WsEventType.GAME_STATE, hand.blind(),
+                hand.previousLastBigBlindSeat(), hand.lastBigBlindSeat());
     }
 
     public TableDetailResponse detail(UUID tableId, UUID userId) {
@@ -580,8 +581,9 @@ public class TournamentGameplayService {
 
     private void startHand(MongoTemplate tx, PokerTable table, Instant now, BlindLevel blind) {
         var previous = table.getGameplay();
+        int previousLastBB = previous == null ? -1 : previous.resolvedLastBigBlindSeat();
         var stacks = table.getPlayers().stream().map(player -> new Stack(player.getUserId(), player.getChipStack())).toList();
-        var engine = restoredEngine(table, stacks, previous == null ? 0 : previous.number(), previous == null ? -1 : previous.dealer(), blind);
+        var engine = restoredEngine(table, stacks, previous == null ? 0 : previous.number(), previous == null ? -1 : previous.dealer(), previousLastBB, blind);
         var deck = Deck.createDeck();
         deck.shuffle();
         var cards = deck.drawMultiple(Deck.STANDARD_SIZE);
@@ -590,7 +592,8 @@ public class TournamentGameplayService {
                 engine.state().getHandNumber(), previous == null ? -1 : previous.dealer(), engine.state().getDealerSeat(),
                 stacks, cards.stream().map(Card::code).toList(), List.of(), Phase.ACTIVE, engine.state().getStatus(), null, null,
                 previous == null ? now : previous.activatedAt(), null, null,
-                previous != null && !blind.equals(previous.appliedBlind(table.getInitialBlind())) ? WsEventType.BLINDS_APPLIED : WsEventType.HAND_STARTED, blind);
+                previous != null && !blind.equals(previous.appliedBlind(table.getInitialBlind())) ? WsEventType.BLINDS_APPLIED : WsEventType.HAND_STARTED,
+                blind, previousLastBB, engine.state().getLastBigBlindSeat());
         commit(tx, table, engine, hand, now, true);
     }
 
@@ -603,7 +606,8 @@ public class TournamentGameplayService {
         WsEventType event = engine.state().getCommunityCards().size() > community ? WsEventType.COMMUNITY_CARDS : WsEventType.PLAYER_ACTION;
         var hand = new TournamentHand(current.format(), current.revision() + 1, current.id(), current.number(), current.previousDealer(), current.dealer(),
                 current.openingStacks(), current.deck(), List.copyOf(moves), Phase.ACTIVE, engine.state().getStatus(), null, null,
-                current.activatedAt(), null, null, event, current.blind());
+                current.activatedAt(), null, null, event, current.blind(),
+                current.previousLastBigBlindSeat(), current.lastBigBlindSeat());
         commit(tx, table, engine, hand, now, false);
     }
 
@@ -647,7 +651,8 @@ public class TournamentGameplayService {
         }
         table.recordTournamentHand(new TournamentHand(hand.format(), hand.revision(), hand.id(), hand.number(), hand.previousDealer(), hand.dealer(),
                 hand.openingStacks(), hand.deck(), hand.moves(), phase, state.getStatus(), deadline, next,
-                hand.activatedAt(), settled ? now : null, reason, event, hand.blind()));
+                hand.activatedAt(), settled ? now : null, reason, event, hand.blind(),
+                hand.previousLastBigBlindSeat(), hand.lastBigBlindSeat()));
         tx.save(table);
         if (settled) {
             boolean multi = isMulti(tournament);
@@ -707,7 +712,7 @@ public class TournamentGameplayService {
         if (table.isTournamentRosterChanged()) {
             var hand = table.getGameplay();
             var stacks = table.getPlayers().stream().map(player -> new Stack(player.getUserId(), player.getChipStack())).toList();
-            var engine = restoredEngine(table, stacks, hand.number(), hand.dealer(), hand.appliedBlind(table.getInitialBlind()));
+            var engine = restoredEngine(table, stacks, hand.number(), hand.dealer(), hand.resolvedLastBigBlindSeat(), hand.appliedBlind(table.getInitialBlind()));
             return TableMapper.toSanitizedState(table, engine, userId);
         }
         try {
@@ -716,7 +721,7 @@ public class TournamentGameplayService {
             var hand = table.getGameplay();
             if (!"HAND_RECOVERY_REQUIRED".equals(hand.reason())) pause(tx, table, clock.instant());
             var stacks = table.getPlayers().stream().map(player -> new Stack(player.getUserId(), player.getChipStack())).toList();
-            var engine = restoredEngine(table, stacks, Math.max(0, hand.number() - (hand.settledAt() == null ? 1 : 0)), -1, table.getInitialBlind());
+            var engine = restoredEngine(table, stacks, Math.max(0, hand.number() - (hand.settledAt() == null ? 1 : 0)), -1, -1, table.getInitialBlind());
             return TableMapper.toSanitizedState(table, engine, userId);
         }
     }
@@ -734,7 +739,7 @@ public class TournamentGameplayService {
         try {
             if ((hand.format() != 1 && hand.format() != JOURNAL_FORMAT) || hand.deck().size() != Deck.STANDARD_SIZE
                     || new HashSet<>(hand.deck()).size() != Deck.STANDARD_SIZE) throw new IllegalStateException("Invalid hand journal.");
-            var engine = restoredEngine(table, hand.openingStacks(), hand.number() - 1, hand.previousDealer(), hand.appliedBlind(table.getInitialBlind()));
+            var engine = restoredEngine(table, hand.openingStacks(), hand.number() - 1, hand.previousDealer(), hand.resolvedPreviousLastBigBlindSeat(), hand.appliedBlind(table.getInitialBlind()));
             engine.startHand(Deck.ofCards(hand.deck().stream().map(Card::parse).toList()));
             for (var move : hand.moves()) apply(engine, move);
             if (engine.state().getDealerSeat() != hand.dealer() || engine.state().getStatus() != hand.street()) {
@@ -768,14 +773,14 @@ public class TournamentGameplayService {
         }
     }
 
-    private static TexasHoldemEngine restoredEngine(PokerTable table, List<Stack> stacks, int hand, int dealer, BlindLevel blind) {
+    private static TexasHoldemEngine restoredEngine(PokerTable table, List<Stack> stacks, int hand, int dealer, int lastBigBlindSeat, BlindLevel blind) {
         var config = new TableConfig(blind.smallBlind(), blind.bigBlind(), table.getStartingChips(), table.getMaxPlayers(), 5, blind.ante());
         var engine = new TexasHoldemEngine(table.getId().toString(), config, Variants.create(table.getVariant()), new SecureRandom());
         for (PokerTablePlayer player : table.getPlayers()) {
             int chips = stacks.stream().filter(stack -> player.getUserId().equals(stack.userId())).findFirst().orElseThrow().chips();
             engine.restoreSeat(player.getUserId().toString(), player.getUsername(), player.getSeat(), chips);
         }
-        engine.restoreHandBoundary(hand, dealer);
+        engine.restoreHandBoundary(hand, dealer, lastBigBlindSeat);
         return engine;
     }
 

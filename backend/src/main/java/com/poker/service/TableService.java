@@ -53,6 +53,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -1286,6 +1287,9 @@ public class TableService {
                         Math.max(0, player.getChipStack())
                 );
             }
+            if (table.getLastDealerSeat() >= 0 || table.getLastBigBlindSeat() >= 0) {
+                engine.restoreHandBoundary(0, table.getLastDealerSeat(), table.getLastBigBlindSeat());
+            }
             if (table.getPendingSettlement() != null) {
                 flushPendingSettlement(table, engine);
             } else if (table.getStatus() == TableStatus.WAITING
@@ -1335,6 +1339,10 @@ public class TableService {
         table.setStatus(TableMapper.lobbyStatus(engine.state().getStatus()));
         if (engine.state().getStatus() == GameStatus.NEXT_HAND || engine.state().getStatus() == GameStatus.WAITING) {
             table.setActiveHandStartStacks(null);
+        }
+        if (engine.state().getStatus() == GameStatus.NEXT_HAND) {
+            table.setLastDealerSeat(engine.state().getDealerSeat());
+            table.setLastBigBlindSeat(engine.state().getLastBigBlindSeat());
         }
         for (PokerTablePlayer seated : table.getPlayers()) {
             PlayerState live = engine.state().player(seated.getUserId().toString());
@@ -1598,6 +1606,30 @@ public class TableService {
             preparePendingSettlement(table, engine);
         }
         flushPendingSettlement(table, engine);
+    }
+
+    @Scheduled(fixedDelay = 5_000)
+    public void retryPendingSettlements() {
+        List<PokerTable> pendingTables = tableRepository.findByPendingSettlementIsNotNull();
+        if (pendingTables == null || pendingTables.isEmpty()) {
+            return;
+        }
+        for (PokerTable candidate : pendingTables) {
+            UUID tableId = candidate.getId();
+            synchronized (lockFor(tableId)) {
+                PokerTable table = findCashTableCached(tableId);
+                if (table == null || table.isTournament() || table.getPendingSettlement() == null) {
+                    continue;
+                }
+                try {
+                    verifyActiveOwnershipFence(table);
+                    TexasHoldemEngine engine = engineFor(table);
+                    flushPendingSettlement(table, engine);
+                } catch (RuntimeException ex) {
+                    log.debug("Pending settlement retry deferred for table {}: {}", tableId, ex.getMessage());
+                }
+            }
+        }
     }
 
     private void flushPendingSettlement(PokerTable table, TexasHoldemEngine engine) {

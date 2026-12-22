@@ -49,6 +49,8 @@ public class PokerTable extends BaseDocument {
     private List<PokerTablePlayer> players = new ArrayList<>();
     private java.util.Map<String, Integer> activeHandStartStacks;
     private PendingHandSettlement pendingSettlement;
+    private int lastDealerSeat = -1;
+    private int lastBigBlindSeat = -1;
 
     protected PokerTable() {
     }
@@ -240,6 +242,22 @@ public class PokerTable extends BaseDocument {
 
     public void setPendingSettlement(PendingHandSettlement pendingSettlement) {
         this.pendingSettlement = pendingSettlement;
+    }
+
+    public int getLastDealerSeat() {
+        return lastDealerSeat;
+    }
+
+    public void setLastDealerSeat(int lastDealerSeat) {
+        this.lastDealerSeat = lastDealerSeat;
+    }
+
+    public int getLastBigBlindSeat() {
+        return lastBigBlindSeat;
+    }
+
+    public void setLastBigBlindSeat(int lastBigBlindSeat) {
+        this.lastBigBlindSeat = lastBigBlindSeat;
     }
 
     public static final class PendingHandSettlement {
