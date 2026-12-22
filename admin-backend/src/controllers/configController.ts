@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { AuditLog } from '../models/AuditLog';
+import { PlatformFeatureFlags } from '../models/GameModels';
 import { AdminAuthRequest } from '../middleware/authMiddleware';
 
 // In-memory / MongoDB config store for dynamic game parameters
@@ -18,29 +19,29 @@ const DEFAULT_CONFIGS: Record<string, any> = {
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   OMAHA: {
-    variantName: 'Pot-Limit Omaha (PLO)',
+    variantName: 'No-Limit Omaha',
     smallBlind: 10,
     bigBlind: 20,
     minBuyIn: 200,
     maxBuyIn: 2000,
     turnTimeoutSeconds: 20,
     timeBankSeconds: 15,
-    rakePercentage: 5.0,
+    rakePercentage: 15.0,
     rakeCap: 50,
-    maxPlayers: 6,
+    maxPlayers: 10,
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   PINEAPPLE: {
-    variantName: 'Pineapple / Crazy Pineapple',
+    variantName: 'Pineapple (Pre-Flop Discard)',
     smallBlind: 10,
     bigBlind: 20,
     minBuyIn: 200,
     maxBuyIn: 2000,
     turnTimeoutSeconds: 20,
     timeBankSeconds: 15,
-    rakePercentage: 5.0,
+    rakePercentage: 15.0,
     rakeCap: 50,
-    maxPlayers: 6,
+    maxPlayers: 10,
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   FIVE_CARD_DRAW: {
@@ -51,13 +52,13 @@ const DEFAULT_CONFIGS: Record<string, any> = {
     maxBuyIn: 2000,
     turnTimeoutSeconds: 20,
     timeBankSeconds: 15,
-    rakePercentage: 5.0,
+    rakePercentage: 15.0,
     rakeCap: 50,
     maxPlayers: 6,
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   RAZZ: {
-    variantName: '7-Card Stud Razz',
+    variantName: '7-Card Stud Razz (Fixed Limit)',
     smallBlind: 10,
     bigBlind: 20,
     ante: 2,
@@ -65,9 +66,9 @@ const DEFAULT_CONFIGS: Record<string, any> = {
     maxBuyIn: 2000,
     turnTimeoutSeconds: 20,
     timeBankSeconds: 15,
-    rakePercentage: 5.0,
+    rakePercentage: 15.0,
     rakeCap: 50,
-    maxPlayers: 6,
+    maxPlayers: 7,
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   // Legacy / Rummy aliases for cross-compatibility
@@ -111,10 +112,15 @@ const DEFAULT_CONFIGS: Record<string, any> = {
 
 const liveOverrides: Record<string, any> = {};
 
+const POKER_VARIANTS = ['TEXAS_HOLDEM', 'OMAHA', 'PINEAPPLE', 'FIVE_CARD_DRAW', 'RAZZ'];
+
 export async function getRulesetConfigs(req: Request, res: Response): Promise<void> {
   const merged: Record<string, any> = {};
-  for (const [key, val] of Object.entries(DEFAULT_CONFIGS)) {
-    merged[key] = { ...val, ...(liveOverrides[key] || {}) };
+  for (const key of POKER_VARIANTS) {
+    const val = DEFAULT_CONFIGS[key];
+    if (val) {
+      merged[key] = { ...val, ...(liveOverrides[key] || {}) };
+    }
   }
   res.json({ success: true, configs: merged });
 }
@@ -144,6 +150,68 @@ export async function updateRulesetConfig(req: AdminAuthRequest, res: Response):
       success: true,
       message: `Updated configuration for ${vId}`,
       config: { ...DEFAULT_CONFIGS[vId], ...liveOverrides[vId] },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function getFeatureFlags(_req: Request, res: Response): Promise<void> {
+  try {
+    const doc = await PlatformFeatureFlags.findById('global').lean();
+    res.json({
+      success: true,
+      features: {
+        tournamentsEnabled: doc ? doc.tournamentsEnabled !== false : true,
+        createRoomEnabled: doc ? doc.createRoomEnabled !== false : true,
+        updatedAt: doc?.updatedAt ?? null,
+        updatedBy: doc?.updatedBy ?? null,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+export async function updateFeatureFlags(req: AdminAuthRequest, res: Response): Promise<void> {
+  try {
+    const body = req.body || {};
+    const updateFields: Record<string, any> = {
+      updatedAt: new Date(),
+      updatedBy: req.adminUser?.username || 'SYSTEM',
+    };
+    if (typeof body.tournamentsEnabled === 'boolean') {
+      updateFields.tournamentsEnabled = body.tournamentsEnabled;
+    }
+    if (typeof body.createRoomEnabled === 'boolean') {
+      updateFields.createRoomEnabled = body.createRoomEnabled;
+    }
+
+    const updated = await PlatformFeatureFlags.findOneAndUpdate(
+      { _id: 'global' },
+      {
+        $set: updateFields,
+        $setOnInsert: { _id: 'global' },
+      },
+      { upsert: true, new: true }
+    ).lean();
+
+    await AuditLog.create({
+      action: 'UPDATE_FEATURE_FLAGS',
+      performedBy: req.adminUser?.username || 'SYSTEM',
+      target: 'global',
+      details: updateFields,
+    });
+
+    res.json({
+      success: true,
+      message: 'Platform feature flags updated',
+      features: {
+        tournamentsEnabled: updated ? updated.tournamentsEnabled !== false : true,
+        createRoomEnabled: updated ? updated.createRoomEnabled !== false : true,
+        updatedAt: updated?.updatedAt ?? null,
+        updatedBy: updated?.updatedBy ?? null,
+      },
     });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err.message });

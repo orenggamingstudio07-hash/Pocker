@@ -27,6 +27,7 @@ import { fetchWalletBalance } from '@/api/wallet'
 import { soundEngine } from '@/audio/soundEngine'
 import { LandscapeGate, useLandscapeGate } from '@/components/table/LandscapeGate'
 import { isVariantLockedApp, lockedPokerVariant, showTournamentsInApp } from '@/config/variantApp'
+import { fetchPlatformFeatureFlags } from '@/api/config'
 import { paths } from '@/constants/paths'
 import { tryLockLandscape } from '@/hooks/useRequiresLandscape'
 import { FullscreenToggle } from '@/royal/FullscreenToggle'
@@ -198,6 +199,22 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
   const [isPreviewingRoom, setIsPreviewingRoom] = useState(false)
   const [roomPreview, setRoomPreview] = useState<RoomPreview | null>(null)
   const [isJoiningRoom, setIsJoiningRoom] = useState(false)
+  const [featureFlags, setFeatureFlags] = useState({ tournamentsEnabled: true, createRoomEnabled: true })
+
+  useEffect(() => {
+    let active = true
+    const loadFlags = () => {
+      void fetchPlatformFeatureFlags().then((flags) => {
+        if (active) setFeatureFlags(flags)
+      })
+    }
+    loadFlags()
+    window.addEventListener('focus', loadFlags)
+    return () => {
+      active = false
+      window.removeEventListener('focus', loadFlags)
+    }
+  }, [])
   const [activeTable, setActiveTable] = useState<TableDetail | null>(null)
   const token = useAuthStore((state) => state.token)
   const ticketRef = useRef<string | null>(null)
@@ -711,7 +728,7 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                   <span aria-hidden>→</span>
                 </button>
                 <div className="cr-intro-links">
-                  {showTournamentsInApp() && (
+                  {showTournamentsInApp() && featureFlags.tournamentsEnabled && (
                     <Link className="cr-nav-btn cr-nav-btn--boxed" to={paths.tournaments}
                       onClick={() => soundEngine.play('click')}>
                       <Trophy size={15} aria-hidden="true" /> Tournaments
@@ -728,7 +745,7 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                 {variantLocked && lockedVariant ? variantTitle(lockedVariant) : 'Choose Your Poker'}
               </h1>
               <div className="cr-hero-actions">
-                {showTournamentsInApp() && (
+                {showTournamentsInApp() && featureFlags.tournamentsEnabled && (
                   <Link
                     className="cr-tournaments-btn"
                     to={paths.tournaments}
@@ -933,19 +950,21 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                   </div>
 
                   <div className="cr-actions-sub">
-                    <button
-                      type="button"
-                      className="cr-btn-emerald"
-                      onClick={() => {
-                        soundEngine.unlock()
-                        soundEngine.play('click')
-                        void handleCreateRoom()
-                      }}
-                      disabled={isMatchmaking || isCreatingRoom || isJoiningRoom || isPreviewingRoom}
-                    >
-                      <DoorOpen size={15} />
-                      {isCreatingRoom ? 'CREATING…' : 'CREATE ROOM'}
-                    </button>
+                    {featureFlags.createRoomEnabled && (
+                      <button
+                        type="button"
+                        className="cr-btn-emerald"
+                        onClick={() => {
+                          soundEngine.unlock()
+                          soundEngine.play('click')
+                          void handleCreateRoom()
+                        }}
+                        disabled={isMatchmaking || isCreatingRoom || isJoiningRoom || isPreviewingRoom}
+                      >
+                        <DoorOpen size={15} />
+                        {isCreatingRoom ? 'CREATING…' : 'CREATE ROOM'}
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="cr-btn-emerald"

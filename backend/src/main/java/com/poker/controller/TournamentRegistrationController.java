@@ -1,11 +1,13 @@
 package com.poker.controller;
 
 import com.poker.exception.ApiException;
+import com.poker.service.FeatureFlagService;
 import com.poker.tournament.dto.TournamentRegistration;
 import com.poker.tournament.dto.TournamentAssignment;
 import com.poker.tournament.service.TournamentRegistrationService;
 import com.poker.tournament.service.TournamentAssignmentService;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +30,7 @@ import java.util.UUID;
 public class TournamentRegistrationController {
     private final TournamentRegistrationService registration;
     private final TournamentAssignmentService assignments;
+    private FeatureFlagService featureFlags;
     private final Map<String, Integer> inviteRequests = new HashMap<>();
     private long inviteMinute;
     private int totalInviteRequests;
@@ -37,13 +40,20 @@ public class TournamentRegistrationController {
         this.assignments = assignments;
     }
 
+    @Autowired(required = false)
+    public void setFeatureFlags(FeatureFlagService featureFlags) {
+        this.featureFlags = featureFlags;
+    }
+
     @PostMapping("/{id}/register")
     public ResponseEntity<TournamentRegistration.Status> register(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        if (featureFlags != null) featureFlags.assertTournamentsEnabled();
         return respond(registration.register(id, viewer(jwt)));
     }
 
     @PostMapping("/{id}/unregister")
     public ResponseEntity<TournamentRegistration.Status> unregister(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        if (featureFlags != null) featureFlags.assertTournamentsEnabled();
         return respond(registration.unregister(id, viewer(jwt)));
     }
 

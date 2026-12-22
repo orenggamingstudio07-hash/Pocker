@@ -5,7 +5,7 @@ import { getVariantMetrics } from '../controllers/variantController';
 import { getLiveTables, terminateTable } from '../controllers/tableController';
 import { getGameReplay } from '../controllers/replayController';
 import { getGameDetails } from '../controllers/gameDetailController';
-import { getRulesetConfigs, updateRulesetConfig } from '../controllers/configController';
+import { getRulesetConfigs, updateRulesetConfig, getFeatureFlags, updateFeatureFlags } from '../controllers/configController';
 import { authMiddleware } from '../middleware/authMiddleware';
 import { requireRole } from '../middleware/rbacMiddleware';
 import {
@@ -61,6 +61,10 @@ router.get('/replay/:gameId', authMiddleware, getGameReplay);
 // Rules & Rake configuration
 router.get('/config/rulesets', authMiddleware, getRulesetConfigs);
 router.put('/config/rulesets/:variantId', authMiddleware, requireRole('SUPER_ADMIN'), updateRulesetConfig);
+
+// Platform feature flags (Tournaments, Create Room)
+router.get('/config/features', authMiddleware, getFeatureFlags);
+router.put('/config/features', authMiddleware, requireRole('SUPER_ADMIN'), updateFeatureFlags);
 
 // Tournament management. Gameplay start/orchestration is intentionally not exposed here.
 router.post('/tournaments', authMiddleware, requireRole('SUPER_ADMIN', 'GAME_OPERATOR'), createTournament);

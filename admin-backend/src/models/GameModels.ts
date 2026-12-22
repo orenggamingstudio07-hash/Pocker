@@ -145,3 +145,17 @@ const PokerUserSchema = new Schema(
 );
 
 export const PokerUser = mongoose.model('PokerUser', PokerUserSchema);
+
+// 8. platform_feature_flags collection (shared with Java backend)
+const PlatformFeatureFlagsSchema = new Schema(
+  {
+    _id: { type: String },
+    tournamentsEnabled: { type: Boolean, default: true },
+    createRoomEnabled: { type: Boolean, default: true },
+    updatedAt: { type: Date, default: Date.now },
+    updatedBy: { type: String },
+  },
+  { collection: 'platform_feature_flags', timestamps: false, strict: false }
+);
+
+export const PlatformFeatureFlags = mongoose.model('PlatformFeatureFlags', PlatformFeatureFlagsSchema);

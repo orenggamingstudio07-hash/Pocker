@@ -7,11 +7,13 @@ import com.poker.dto.RoomPreviewResponse;
 import com.poker.dto.TableDetailResponse;
 import com.poker.dto.TableStateResponse;
 import com.poker.dto.TableSummaryResponse;
+import com.poker.service.FeatureFlagService;
 import com.poker.service.TableService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -35,9 +37,15 @@ import java.util.UUID;
 public class TableController {
 
     private final TableService tableService;
+    private FeatureFlagService featureFlags;
 
     public TableController(TableService tableService) {
         this.tableService = tableService;
+    }
+
+    @Autowired(required = false)
+    public void setFeatureFlags(FeatureFlagService featureFlags) {
+        this.featureFlags = featureFlags;
     }
 
     @GetMapping
@@ -53,6 +61,9 @@ public class TableController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateTableRequest request
     ) {
+        if (Boolean.TRUE.equals(request.privateRoom()) && featureFlags != null) {
+            featureFlags.assertCreateRoomEnabled();
+        }
         return tableService.createTable(userId(jwt), request);
     }
 
@@ -63,6 +74,9 @@ public class TableController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody CreateTableRequest request
     ) {
+        if (featureFlags != null) {
+            featureFlags.assertCreateRoomEnabled();
+        }
         return tableService.createPrivateRoom(userId(jwt), request);
     }
 

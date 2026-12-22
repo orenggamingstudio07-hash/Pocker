@@ -92,7 +92,7 @@ export const AdminLayout: React.FC = () => {
           </NavLink>
           <NavLink to="/variants/omaha" className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}>
             <Layers size={16} color="var(--accent-cyan)" />
-            <span>Omaha (PLO)</span>
+            <span>Omaha (No-Limit)</span>
           </NavLink>
           <NavLink to="/variants/pineapple" className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}>
             <Flame size={16} color="var(--accent-amber)" />
@@ -114,7 +114,7 @@ export const AdminLayout: React.FC = () => {
           </NavLink>
           <NavLink to="/config" className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}>
             <Sliders size={16} />
-            <span>Rules & Rake Config</span>
+            <span>Features, Rules & Rake</span>
           </NavLink>
           <NavLink to="/tournaments" className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}>
             <Trophy size={16} color="var(--accent-gold)" />
