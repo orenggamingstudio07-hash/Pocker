@@ -1001,25 +1001,32 @@ public class TableService {
         PokerTable table = requireTable(tableId);
         requireUser(userId);
         synchronized (lockFor(tableId)) {
-            assertDeviceActiveOrRegister(tableId, userId, deviceId);
+            assertActiveDevice(tableId, userId, deviceId);
             TexasHoldemEngine engine = engineFor(table);
             return TableMapper.toSanitizedState(table, engine, userId, syncTurnTimer(table, engine));
         }
     }
 
-    public void assertDeviceActiveOrRegister(UUID tableId, UUID userId, String deviceId) {
+    public void claimDevice(UUID tableId, UUID userId, String deviceId) {
         if (deviceId == null || deviceId.isBlank()) {
             return;
         }
         String key = tableId + ":" + userId;
-        Set<String> retired = retiredDevicesByUserTable.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet());
-        if (retired.contains(deviceId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "DEVICE_REPLACED",
-                    "A newer device is active for this table.");
-        }
         String previous = activeDeviceByUserTable.put(key, deviceId);
         if (previous != null && !previous.equals(deviceId)) {
-            retired.add(previous);
+            retiredDevicesByUserTable.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(previous);
+        }
+    }
+
+    public void assertActiveDevice(UUID tableId, UUID userId, String deviceId) {
+        String key = tableId + ":" + userId;
+        String active = activeDeviceByUserTable.get(key);
+        if (active == null) {
+            return;
+        }
+        if (deviceId == null || deviceId.isBlank() || !active.equals(deviceId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "DEVICE_REPLACED",
+                    "A newer device is active for this table.");
         }
     }
 
@@ -1151,7 +1158,12 @@ public class TableService {
     }
 
     public TableStateResponse applyAction(UUID tableId, UUID userId, GameActionRequest request) {
+        return applyAction(tableId, userId, request, null);
+    }
+
+    public TableStateResponse applyAction(UUID tableId, UUID userId, GameActionRequest request, String deviceId) {
         synchronized (lockFor(tableId)) {
+            assertActiveDevice(tableId, userId, deviceId);
             PokerTable table = requireTable(tableId);
             User actor = requireUser(userId);
             if (findSeated(table, userId).isEmpty()) {
@@ -1263,7 +1275,12 @@ public class TableService {
     }
 
     public TableStateResponse sitIn(UUID tableId, UUID userId) {
+        return sitIn(tableId, userId, null);
+    }
+
+    public TableStateResponse sitIn(UUID tableId, UUID userId, String deviceId) {
         synchronized (lockFor(tableId)) {
+            assertActiveDevice(tableId, userId, deviceId);
             PokerTable table = requireTable(tableId);
             TexasHoldemEngine engine = engineFor(table);
             engine.sitIn(userId.toString());

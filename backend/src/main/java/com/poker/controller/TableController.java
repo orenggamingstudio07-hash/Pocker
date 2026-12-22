@@ -150,13 +150,24 @@ public class TableController {
         return tableService.startTable(id, userId(jwt));
     }
 
+    @PostMapping("/{id}/device")
+    @Operation(summary = "Claim active device for this table")
+    public void claimDevice(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader("X-Device-Id") String deviceId
+    ) {
+        tableService.claimDevice(id, userId(jwt), deviceId);
+    }
+
     @PostMapping("/{id}/sit-in")
     @Operation(summary = "Return from sit-out on a cash table")
     public TableStateResponse sitIn(
             @PathVariable UUID id,
-            @AuthenticationPrincipal Jwt jwt
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
-        return tableService.sitIn(id, userId(jwt));
+        return tableService.sitIn(id, userId(jwt), deviceId);
     }
 
     @GetMapping("/{id}/state")

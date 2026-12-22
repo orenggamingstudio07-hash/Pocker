@@ -77,6 +77,10 @@ public class GameSessionEventListener {
                 return;
             }
             tableService.assertCashTableSupported(tableId);
+            String deviceId = accessor.getFirstNativeHeader("X-Device-Id");
+            if (deviceId != null && !deviceId.isBlank()) {
+                tableService.claimDevice(tableId, userId, deviceId);
+            }
             String replaced = sessionRegistry.subscribe(accessor.getSessionId(), userId, tableId);
             if (replaced != null && socketConnections != null) {
                 socketConnections.closeSession(replaced);

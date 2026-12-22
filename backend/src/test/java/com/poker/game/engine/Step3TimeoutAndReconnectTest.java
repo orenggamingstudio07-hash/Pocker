@@ -204,16 +204,31 @@ class Step3TimeoutAndReconnectTest {
         verify(mockTableService, never()).applyAction(any(), any(), any());
         verify(mockBroadcaster).sendError(eq(tableId), eq(userId), eq("DEVICE_REPLACED"), anyString());
 
-        // REST state check with X-Device-Id: dev-2 replaces dev-1, then dev-1 cannot see cards
+        // REST state & action check with X-Device-Id: dev-2 claims over dev-1;
+        // missing, old, or invented X-Device-Id must be rejected with DEVICE_REPLACED
         var harness = new TableHarness();
         UUID realTable = harness.tableService.createTable(
                 harness.p1.getId(), new CreateTableRequest("Device Check", "TEXAS_HOLDEM", 10, 20, 6, 1000, false)).id();
         harness.tableService.joinTable(realTable, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(realTable, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(realTable, harness.p1.getId());
+
+        harness.tableService.claimDevice(realTable, harness.p1.getId(), "dev-1");
         assertNotNull(harness.tableService.getState(realTable, harness.p1.getId(), "dev-1"));
+
+        harness.tableService.claimDevice(realTable, harness.p1.getId(), "dev-2");
         assertNotNull(harness.tableService.getState(realTable, harness.p1.getId(), "dev-2"));
-        ApiException ex = assertThrows(ApiException.class,
-                () -> harness.tableService.getState(realTable, harness.p1.getId(), "dev-1"));
-        assertEquals("DEVICE_REPLACED", ex.getCode());
+
+        for (String badDevice : new String[]{null, "", "dev-1", "invented-device-999"}) {
+            ApiException stateEx = assertThrows(ApiException.class,
+                    () -> harness.tableService.getState(realTable, harness.p1.getId(), badDevice));
+            assertEquals("DEVICE_REPLACED", stateEx.getCode());
+
+            ApiException actEx = assertThrows(ApiException.class,
+                    () -> harness.tableService.applyAction(realTable, harness.p1.getId(),
+                            new GameActionRequest("FOLD", null, null, "bad-" + badDevice), badDevice));
+            assertEquals("DEVICE_REPLACED", actEx.getCode());
+        }
     }
 
     @Test
