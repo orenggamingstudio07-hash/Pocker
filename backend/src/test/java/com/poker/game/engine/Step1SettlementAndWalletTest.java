@@ -273,6 +273,141 @@ class Step1SettlementAndWalletTest {
                 .count());
     }
 
+    @Test
+    void crashAfterSettlementClearsActiveHandStartStacksInSameSaveAndDoesNotVoid() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("Settled Crash Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        // Fold ends hand -> syncStatusAndStacks clears activeHandStartStacks in the SAME save as settlement
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.p2.getId().toString();
+        UUID folder = UUID.fromString(first);
+        harness.tableService.applyAction(tableId, folder, new GameActionRequest("FOLD", null, null, "f1"));
+
+        PokerTable persisted = harness.tables.get(tableId);
+        assertEquals(TableStatus.WAITING, persisted.getStatus());
+        assertEquals(null, persisted.getActiveHandStartStacks());
+        int savedFolderStack = persisted.getPlayers().stream()
+                .filter(p -> folder.equals(p.getUserId())).findFirst().orElseThrow().getChipStack();
+        assertEquals(990, savedFolderStack);
+
+        persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        TableService recovered = harness.newServiceInstance();
+        assertEquals(990, recovered.engineSnapshot(tableId).state().player(folder.toString()).getChipStack());
+    }
+
+    @Test
+    void crashDuringLeaversCashOutAndRetryPaysOnce() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("Leaver CashOut Crash", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.p2.getId().toString();
+        if (first.equals(harness.p2.getId().toString())) {
+            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+        }
+        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.tableService.leaveTable(tableId, harness.p1.getId());
+
+        // Fail cashout during settlement -> p1 remains seated with leaveAfterHand=true and settled stack
+        harness.failCashOut.set(true);
+        try {
+            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c2"));
+        } catch (RuntimeException ignored) {
+        }
+
+        PokerTable persisted = harness.tables.get(tableId);
+        // Recovery after crash/retry: allow cashout and recover -> pays p1 ONCE
+        harness.failCashOut.set(false);
+        persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        TableService recovered = harness.newServiceInstance();
+        recovered.engineSnapshot(tableId);
+
+        long p1WinCount = harness.opTransfers.values().stream()
+                .filter(t -> harness.p1.getId().toString().equals(t.getPlayerId()) && "win".equals(t.getGameType()))
+                .count();
+        assertEquals(1, p1WinCount);
+        assertTrue(persisted.getPlayers().stream().noneMatch(p -> harness.p1.getId().equals(p.getUserId())));
+    }
+
+    @Test
+    void allInLeaverCrashBeforeShowdownVoidsRestoresAndCashesOutOnce() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("AllIn Crash Before Showdown", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.p2.getId().toString();
+        if (first.equals(harness.p2.getId().toString())) {
+            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+        }
+        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.tableService.leaveTable(tableId, harness.p1.getId());
+
+        // Crash BEFORE showdown (p2 hasn't called yet)
+        PokerTable crashed = harness.tables.get(tableId);
+        crashed.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        TableService recovered = harness.newServiceInstance();
+        var restored = recovered.engineSnapshot(tableId);
+
+        assertEquals(GameStatus.WAITING, restored.state().getStatus());
+        assertEquals(1000, restored.state().player(harness.p2.getId().toString()).getChipStack());
+        // p1 was restored to 1000 and cashed out ONCE for 1000
+        var p1Wins = harness.opTransfers.values().stream()
+                .filter(t -> harness.p1.getId().toString().equals(t.getPlayerId()) && "win".equals(t.getGameType()))
+                .toList();
+        assertEquals(1, p1Wins.size());
+        assertEquals(1000, p1Wins.getFirst().getWin().intValue());
+    }
+
+    @Test
+    void allInLeaverRejoinBeforeHandEndsCancelsLeaveWithoutDoubleDebitAndSkipsAutoRebuy() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("AllIn Rejoin Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                ? harness.p1.getId().toString() : harness.p2.getId().toString();
+        if (first.equals(harness.p2.getId().toString())) {
+            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+        }
+        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.tableService.leaveTable(tableId, harness.p1.getId());
+        assertTrue(harness.tables.get(tableId).getPlayers().stream()
+                .filter(p -> harness.p1.getId().equals(p.getUserId())).findFirst().orElseThrow().isLeaveAfterHand());
+
+        // Rejoin before hand ends -> cancels leaveAfterHand, zero extra buy-in debit
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        assertFalse(harness.tables.get(tableId).getPlayers().stream()
+                .filter(p -> harness.p1.getId().equals(p.getUserId())).findFirst().orElseThrow().isLeaveAfterHand());
+        long p1StakeCount = harness.opTransfers.values().stream()
+                .filter(t -> harness.p1.getId().toString().equals(t.getPlayerId()) && "bet".equals(t.getGameType()))
+                .count();
+        assertEquals(1, p1StakeCount);
+    }
+
     private static final class TableHarness {
         final Map<UUID, PokerTable> tables = new ConcurrentHashMap<>();
         final Map<UUID, User> users = new ConcurrentHashMap<>();
@@ -286,6 +421,7 @@ class Step1SettlementAndWalletTest {
         final WalletService walletService;
         final StakeEscrowService stakeEscrowService;
         final TableService tableService;
+        final java.util.concurrent.atomic.AtomicBoolean failCashOut = new java.util.concurrent.atomic.AtomicBoolean(false);
         final User p1 = new User(UUID.randomUUID(), "alice_op", "alice@poker.local", "hash");
         final User p2 = new User(UUID.randomUUID(), "bob_op", "bob@poker.local", "hash");
 
@@ -364,6 +500,10 @@ class Step1SettlementAndWalletTest {
             AtomicInteger bal = new AtomicInteger(10_000);
             when(client.transfer(anyString(), anyString(), anyString(), any(BigDecimal.class), any(BigDecimal.class),
                     anyString(), anyString(), anyInt(), anyString())).thenAnswer(inv -> {
+                String tranId = inv.getArgument(6);
+                if (failCashOut.get() && tranId.startsWith("CASHOUT_")) {
+                    throw new com.poker.exception.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "WALLET_UNAVAILABLE", "Simulated cashout failure");
+                }
                 BigDecimal bet = inv.getArgument(3);
                 BigDecimal win = inv.getArgument(4);
                 return BigDecimal.valueOf(bal.addAndGet(win.intValue() - bet.intValue()));

@@ -468,7 +468,17 @@ public class TableService {
         synchronized (lockFor(tableId)) {
             PokerTable table = requireTable(tableId);
             User user = requireUser(userId);
-            if (findSeated(table, userId).isPresent()) {
+            var alreadySeated = findSeated(table, userId);
+            if (alreadySeated.isPresent()) {
+                PokerTablePlayer existingSeat = alreadySeated.get();
+                if (existingSeat.isLeaveAfterHand()) {
+                    existingSeat.setLeaveAfterHand(false);
+                    TexasHoldemEngine liveEngine = engineFor(table);
+                    liveEngine.setConnected(userId.toString(), true);
+                    saveAndCache(table);
+                    publish(tableId, WsEventType.PLAYER_RECONNECTED);
+                    return TableMapper.toDetailForViewer(table, userId);
+                }
                 throw new InvalidGameActionException("You are already seated at this table.");
             }
 
@@ -808,6 +818,9 @@ public class TableService {
         int buyIn = table.getStartingChips();
         List<PokerTablePlayer> toRemove = new ArrayList<>();
         for (PokerTablePlayer seated : table.getPlayers()) {
+            if (seated.isLeaveAfterHand()) {
+                continue;
+            }
             PlayerState live = engine.state().player(seated.getUserId().toString());
             if (live == null || live.getChipStack() > 0) {
                 continue;
@@ -1250,6 +1263,10 @@ public class TableService {
                         Math.max(0, player.getChipStack())
                 );
             }
+            if (table.getStatus() == TableStatus.WAITING
+                    && table.getPlayers().stream().anyMatch(PokerTablePlayer::isLeaveAfterHand)) {
+                cashOutPendingAllInLeavers(table, engine);
+            }
             return engine;
         });
     }
@@ -1291,6 +1308,9 @@ public class TableService {
 
     private void syncStatusAndStacks(PokerTable table, TexasHoldemEngine engine) {
         table.setStatus(TableMapper.lobbyStatus(engine.state().getStatus()));
+        if (engine.state().getStatus() == GameStatus.NEXT_HAND || engine.state().getStatus() == GameStatus.WAITING) {
+            table.setActiveHandStartStacks(null);
+        }
         for (PokerTablePlayer seated : table.getPlayers()) {
             PlayerState live = engine.state().player(seated.getUserId().toString());
             if (live != null) {
