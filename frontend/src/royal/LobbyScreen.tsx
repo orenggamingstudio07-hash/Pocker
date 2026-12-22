@@ -755,14 +755,16 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                     <span>Tournaments</span>
                   </Link>
                 )}
-                <button
-                  type="button"
-                  className="cr-join-lobby-btn"
-                  onClick={openJoinModal}
-                >
-                  <Link2 size={16} aria-hidden="true" />
-                  <span>Join Room</span>
-                </button>
+                {featureFlags.createRoomEnabled && (
+                  <button
+                    type="button"
+                    className="cr-join-lobby-btn"
+                    onClick={openJoinModal}
+                  >
+                    <Link2 size={16} aria-hidden="true" />
+                    <span>Join Room</span>
+                  </button>
+                )}
               </div>
 
               <div className={`cr-variants-grid${variantLocked ? ' cr-variants-grid--single' : ''}`}>
@@ -949,8 +951,8 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                     <LaurelSprig side="right" />
                   </div>
 
-                  <div className="cr-actions-sub">
-                    {featureFlags.createRoomEnabled && (
+                  {featureFlags.createRoomEnabled && (
+                    <div className="cr-actions-sub">
                       <button
                         type="button"
                         className="cr-btn-emerald"
@@ -964,17 +966,17 @@ export function LobbyScreen({ initialVariant }: LobbyScreenProps) {
                         <DoorOpen size={15} />
                         {isCreatingRoom ? 'CREATING…' : 'CREATE ROOM'}
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="cr-btn-emerald"
-                      onClick={openJoinModal}
-                      disabled={isMatchmaking || isCreatingRoom || isJoiningRoom || isPreviewingRoom}
-                    >
-                      <Link2 size={15} />
-                      JOIN ROOM
-                    </button>
-                  </div>
+                      <button
+                        type="button"
+                        className="cr-btn-emerald"
+                        onClick={openJoinModal}
+                        disabled={isMatchmaking || isCreatingRoom || isJoiningRoom || isPreviewingRoom}
+                      >
+                        <Link2 size={15} />
+                        JOIN ROOM
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="cr-footnote">

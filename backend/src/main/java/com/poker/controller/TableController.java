@@ -94,6 +94,9 @@ public class TableController {
             @PathVariable String code,
             @RequestParam(required = false) String variant
     ) {
+        if (featureFlags != null) {
+            featureFlags.assertCreateRoomEnabled();
+        }
         return tableService.previewByRoomCode(code, variant);
     }
 
@@ -112,6 +115,9 @@ public class TableController {
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody JoinByCodeRequest request
     ) {
+        if (featureFlags != null) {
+            featureFlags.assertCreateRoomEnabled();
+        }
         return tableService.joinByRoomCode(userId(jwt), request.code(), request.variant());
     }
 
