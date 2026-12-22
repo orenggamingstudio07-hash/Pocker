@@ -9,7 +9,7 @@ import java.util.Objects;
 public final class PlayerState {
     public record Snapshot(String playerId, String username, int seat, int chipStack, List<Card> holeCards,
                            List<Boolean> cardExposed,
-                           int betThisRound, int handContribution, boolean folded, boolean allIn,
+                           int betThisRound, int lastActionBet, int handContribution, boolean folded, boolean allIn,
                            boolean actedThisRound, boolean raiseAllowed, boolean connected, boolean drawCompleted) {
         public Snapshot {
             holeCards = List.copyOf(holeCards);
@@ -17,8 +17,8 @@ public final class PlayerState {
         }
     }
     public Snapshot snapshot() {
-        return new Snapshot(playerId, username, seat, chipStack, holeCards, cardExposed, betThisRound, handContribution,
-                folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted);
+        return new Snapshot(playerId, username, seat, chipStack, holeCards, cardExposed, betThisRound, lastActionBet,
+                handContribution, folded, allIn, actedThisRound, raiseAllowed, connected, drawCompleted);
     }
     public static PlayerState restore(Snapshot s) {
         PlayerState p = new PlayerState(s.playerId(), s.username(), s.seat(), s.chipStack());
@@ -27,7 +27,7 @@ public final class PlayerState {
             boolean exposed = s.cardExposed() != null && i < s.cardExposed().size() && Boolean.TRUE.equals(s.cardExposed().get(i));
             p.cardExposed.add(exposed);
         }
-        p.betThisRound = s.betThisRound(); p.handContribution = s.handContribution();
+        p.betThisRound = s.betThisRound(); p.lastActionBet = s.lastActionBet(); p.handContribution = s.handContribution();
         p.folded = s.folded(); p.allIn = s.allIn(); p.actedThisRound = s.actedThisRound();
         p.raiseAllowed = s.raiseAllowed(); p.connected = s.connected(); p.drawCompleted = s.drawCompleted();
         return p;
@@ -40,6 +40,7 @@ public final class PlayerState {
     private final List<Card> holeCards = new ArrayList<>();
     private final List<Boolean> cardExposed = new ArrayList<>();
     private int betThisRound;
+    private int lastActionBet;
     private int handContribution;
     private boolean folded;
     private boolean allIn;
@@ -210,6 +211,14 @@ public final class PlayerState {
         actedThisRound = true;
     }
 
+    int getLastActionBet() {
+        return lastActionBet;
+    }
+
+    void setLastActionBet(int lastActionBet) {
+        this.lastActionBet = lastActionBet;
+    }
+
     void setRaiseAllowed(boolean raiseAllowed) {
         this.raiseAllowed = raiseAllowed;
     }
@@ -225,6 +234,7 @@ public final class PlayerState {
 
     void resetForBettingRound() {
         betThisRound = 0;
+        lastActionBet = 0;
         actedThisRound = false;
         raiseAllowed = true;
     }
@@ -233,6 +243,7 @@ public final class PlayerState {
         holeCards.clear();
         cardExposed.clear();
         betThisRound = 0;
+        lastActionBet = 0;
         handContribution = 0;
         folded = false;
         allIn = false;

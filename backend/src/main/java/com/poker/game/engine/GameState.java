@@ -11,7 +11,7 @@ import java.util.UUID;
 
 public final class GameState {
     public record Snapshot(String gameId, String variant, TableConfig tableConfig, GameStatus status, int handNumber,
-                           int dealerSeat, int smallBlindSeat, int bigBlindSeat, int currentTurnSeat,
+                           int dealerSeat, int smallBlindSeat, int bigBlindSeat, int lastBigBlindSeat, int currentTurnSeat,
                            List<PlayerState.Snapshot> players, List<Card> communityCards, int currentBet,
                            int minimumRaise, int lastRaiseAmount, BettingRound bettingRound, List<GameEvent> events,
                            List<Payout> payouts, List<ShowdownResult> showdown, List<SidePot> sidePots, String foldWinnerId,
@@ -23,14 +23,14 @@ public final class GameState {
     }
     public Snapshot snapshot() {
         return new Snapshot(gameId, variant, tableConfig, status, handNumber, dealerSeat, smallBlindSeat, bigBlindSeat,
-                currentTurnSeat, seats.values().stream().map(PlayerState::snapshot).toList(), communityCards,
+                lastBigBlindSeat, currentTurnSeat, seats.values().stream().map(PlayerState::snapshot).toList(), communityCards,
                 currentBet, minimumRaise, lastRaiseAmount, bettingRound, events, payouts, showdown, sidePots,
                 foldWinnerId, rakeAmount, studStreetBetsCount);
     }
     void restoreFrom(Snapshot s) {
         if (!gameId.equals(s.gameId()) || !variant.equals(s.variant()) || !tableConfig.equals(s.tableConfig())) throw new IllegalArgumentException("Snapshot belongs to another game.");
         status = s.status(); handNumber = s.handNumber(); dealerSeat = s.dealerSeat(); smallBlindSeat = s.smallBlindSeat();
-        bigBlindSeat = s.bigBlindSeat(); currentTurnSeat = s.currentTurnSeat(); seats.clear();
+        bigBlindSeat = s.bigBlindSeat(); lastBigBlindSeat = s.lastBigBlindSeat(); currentTurnSeat = s.currentTurnSeat(); seats.clear();
         for (PlayerState.Snapshot p : s.players()) seats.put(p.seat(), PlayerState.restore(p));
         communityCards.clear(); communityCards.addAll(s.communityCards()); currentBet = s.currentBet();
         minimumRaise = s.minimumRaise(); lastRaiseAmount = s.lastRaiseAmount(); bettingRound = s.bettingRound();
@@ -53,6 +53,7 @@ public final class GameState {
     private int dealerSeat = -1;
     private int smallBlindSeat = -1;
     private int bigBlindSeat = -1;
+    private int lastBigBlindSeat = -1;
     private int currentTurnSeat = -1;
     private final Map<Integer, PlayerState> seats;
     private final List<Card> communityCards = new ArrayList<>();
@@ -239,6 +240,14 @@ public final class GameState {
 
     void setBigBlindSeat(int bigBlindSeat) {
         this.bigBlindSeat = bigBlindSeat;
+    }
+
+    public int getLastBigBlindSeat() {
+        return lastBigBlindSeat;
+    }
+
+    void setLastBigBlindSeat(int lastBigBlindSeat) {
+        this.lastBigBlindSeat = lastBigBlindSeat;
     }
 
     void setCurrentTurnSeat(int currentTurnSeat) {

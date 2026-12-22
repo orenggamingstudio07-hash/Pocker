@@ -221,6 +221,9 @@ public class TexasHoldemEngine {
         state.addEvent("PLAYER_LEFT", player.getUsername() + " left the table");
         if (state.getPlayers().isEmpty()) {
             state.setDealerSeat(-1);
+            state.setSmallBlindSeat(-1);
+            state.setBigBlindSeat(-1);
+            state.setLastBigBlindSeat(-1);
             state.setStatus(GameStatus.WAITING);
         }
     }
@@ -251,12 +254,12 @@ public class TexasHoldemEngine {
             player.resetForNewHand();
         }
 
-        moveDealerButton(eligible);
         if (variant.requiresStudStreets()) {
+            moveDealerButton(eligible);
             startStudHand(eligible);
             return;
         }
-        assignBlinds(eligible);
+        assignDeadButtonAndBlinds(eligible);
         dealHoleCards(eligible);
         postAntes(eligible);
         postBlinds();
@@ -307,6 +310,7 @@ public class TexasHoldemEngine {
             case DISCARD -> throw GameActionException.invalid("Discard is only allowed during discard or draw.");
         }
         actor.markActed();
+        actor.setLastActionBet(state.getCurrentBet());
         state.addEvent("PLAYER_ACTION", actor.getUsername() + " " + action.type().name().toLowerCase());
         afterAction();
     }
@@ -651,9 +655,15 @@ public class TexasHoldemEngine {
                 continue;
             }
             if (other.getBetThisRound() < state.getCurrentBet()) {
-                boolean alreadyClosed = other.hasActedThisRound() && other.getBetThisRound() == previousBet;
+                boolean wasAlreadyClosed = !other.isRaiseAllowed()
+                        || (other.hasActedThisRound() && other.getBetThisRound() == previousBet);
+                if (wasAlreadyClosed) {
+                    int cumulativeIncrease = state.getCurrentBet() - other.getLastActionBet();
+                    other.setRaiseAllowed(cumulativeIncrease >= state.getMinimumRaise());
+                } else {
+                    other.setRaiseAllowed(true);
+                }
                 other.clearActed();
-                other.setRaiseAllowed(!alreadyClosed);
             }
         }
     }
@@ -897,8 +907,12 @@ public class TexasHoldemEngine {
         potManager.collectBet(player, needed);
         int previousBet = state.getCurrentBet();
         state.setCurrentBet(toAmount);
-        if (toAmount >= expectedTo) {
-            state.setStudStreetBetsCount(state.getStudStreetBetsCount() + 1);
+        int raiseBy = toAmount - previousBet;
+        boolean halfBetOrMoreAllIn = shortAllIn && raiseBy > 0 && raiseBy * 2 >= streetBet;
+        if (toAmount >= expectedTo || halfBetOrMoreAllIn) {
+            if (toAmount >= expectedTo || state.getStudStreetBetsCount() < StudRazzRules.MAX_BETS_PER_STREET) {
+                state.setStudStreetBetsCount(state.getStudStreetBetsCount() + 1);
+            }
             state.setLastRaiseAmount(streetBet);
             state.setMinimumRaise(streetBet);
             reopenAction(player);
@@ -1131,20 +1145,25 @@ public class TexasHoldemEngine {
     }
 
     private void postBlinds() {
-        PlayerState small = state.playerAt(state.getSmallBlindSeat());
+        PlayerState small = state.getSmallBlindSeat() >= 0 ? state.playerAt(state.getSmallBlindSeat()) : null;
         PlayerState big = state.playerAt(state.getBigBlindSeat());
-        potManager.collectBet(small, Math.min(config.smallBlind(), small.getChipStack()));
+        if (small != null) {
+            potManager.collectBet(small, Math.min(config.smallBlind(), small.getChipStack()));
+        }
         potManager.collectBet(big, Math.min(config.bigBlind(), big.getChipStack()));
-        state.setCurrentBet(Math.max(small.getBetThisRound(), big.getBetThisRound()));
-        if (big.getBetThisRound() < config.bigBlind() && small.getBetThisRound() > big.getBetThisRound()) {
-            state.setCurrentBet(small.getBetThisRound());
+        int smallBet = small != null ? small.getBetThisRound() : 0;
+        state.setCurrentBet(Math.max(smallBet, big.getBetThisRound()));
+        if (big.getBetThisRound() < config.bigBlind() && smallBet > big.getBetThisRound()) {
+            state.setCurrentBet(smallBet);
         }
         if (big.getBetThisRound() >= config.bigBlind()) {
             state.setCurrentBet(Math.max(state.getCurrentBet(), config.bigBlind()));
         }
         state.setLastRaiseAmount(config.bigBlind());
         state.setMinimumRaise(config.bigBlind());
-        state.addEvent("BLINDS_POSTED", "SB " + small.getUsername() + ", BB " + big.getUsername());
+        state.addEvent("BLINDS_POSTED", small != null
+                ? "SB " + small.getUsername() + ", BB " + big.getUsername()
+                : "Dead SB, BB " + big.getUsername());
     }
 
     private void postAntes(List<PlayerState> eligible) {
@@ -1166,16 +1185,53 @@ public class TexasHoldemEngine {
         state.setDealerSeat(next);
     }
 
-    private void assignBlinds(List<PlayerState> eligible) {
-        if (eligible.size() == 2) {
-            state.setSmallBlindSeat(state.getDealerSeat());
-            state.setBigBlindSeat(turnManager.nextSeat(state, state.getDealerSeat(), eligible::contains));
+    private void assignDeadButtonAndBlinds(List<PlayerState> eligible) {
+        if (state.getLastBigBlindSeat() < 0) {
+            int dealer = state.getDealerSeat() >= 0 && eligible.stream().anyMatch(p -> p.getSeat() == state.getDealerSeat())
+                    ? state.getDealerSeat()
+                    : eligible.getFirst().getSeat();
+            state.setDealerSeat(dealer);
+            if (eligible.size() == 2) {
+                state.setSmallBlindSeat(dealer);
+                state.setBigBlindSeat(turnManager.nextSeat(state, dealer, eligible::contains));
+            } else {
+                int small = turnManager.nextSeat(state, dealer, eligible::contains);
+                int big = turnManager.nextSeat(state, small, eligible::contains);
+                state.setSmallBlindSeat(small);
+                state.setBigBlindSeat(big);
+            }
+            state.setLastBigBlindSeat(state.getBigBlindSeat());
             return;
         }
-        int small = turnManager.nextSeat(state, state.getDealerSeat(), eligible::contains);
-        int big = turnManager.nextSeat(state, small, eligible::contains);
-        state.setSmallBlindSeat(small);
+
+        int lastBB = state.getLastBigBlindSeat();
+        int big = turnManager.nextSeat(state, lastBB, eligible::contains);
         state.setBigBlindSeat(big);
+        if (eligible.size() == 2) {
+            int other = turnManager.nextSeat(state, big, eligible::contains);
+            state.setDealerSeat(other);
+            state.setSmallBlindSeat(other);
+        } else {
+            boolean lastBBAlive = eligible.stream().anyMatch(p -> p.getSeat() == lastBB) && lastBB != big;
+            if (lastBBAlive) {
+                state.setSmallBlindSeat(lastBB);
+                state.setDealerSeat(prevEligibleSeat(eligible, lastBB));
+            } else {
+                state.setSmallBlindSeat(-1);
+                state.setDealerSeat(prevEligibleSeat(eligible, big));
+            }
+        }
+        state.setLastBigBlindSeat(big);
+    }
+
+    private int prevEligibleSeat(List<PlayerState> eligible, int targetSeat) {
+        for (int i = 0; i < eligible.size(); i++) {
+            if (eligible.get(i).getSeat() == targetSeat) {
+                int prevIdx = (i - 1 + eligible.size()) % eligible.size();
+                return eligible.get(prevIdx).getSeat();
+            }
+        }
+        return eligible.getFirst().getSeat();
     }
 
     private void burn() {
