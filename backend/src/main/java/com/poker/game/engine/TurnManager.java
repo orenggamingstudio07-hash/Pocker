@@ -99,6 +99,13 @@ public class TurnManager {
         return true;
     }
 
+    public boolean onlyOneCanActAndMatched(GameState state) {
+        List<PlayerState> toAct = state.getPlayers().stream()
+                .filter(player -> !player.isFolded() && player.isInHand() && player.canAct())
+                .toList();
+        return toAct.size() == 1 && toAct.getFirst().getBetThisRound() == state.getCurrentBet();
+    }
+
     public long playersStillContending(GameState state) {
         return state.getPlayers().stream()
                 .filter(player -> !player.isFolded() && player.isInHand())

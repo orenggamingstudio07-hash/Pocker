@@ -48,6 +48,7 @@ public class PokerTable extends BaseDocument {
 
     private List<PokerTablePlayer> players = new ArrayList<>();
     private java.util.Map<String, Integer> activeHandStartStacks;
+    private PendingHandSettlement pendingSettlement;
 
     protected PokerTable() {
     }
@@ -233,6 +234,68 @@ public class PokerTable extends BaseDocument {
         this.activeHandStartStacks = activeHandStartStacks;
     }
 
+    public PendingHandSettlement getPendingSettlement() {
+        return pendingSettlement;
+    }
+
+    public void setPendingSettlement(PendingHandSettlement pendingSettlement) {
+        this.pendingSettlement = pendingSettlement;
+    }
+
+    public static final class PendingHandSettlement {
+        private com.poker.game.engine.GameState.Snapshot finalState;
+        private java.util.Map<String, Integer> startStacks = new java.util.HashMap<>();
+        private java.util.Set<String> humanIds = new java.util.LinkedHashSet<>();
+        private List<com.poker.history.HandHistoryService.DepartedParticipant> departed = new ArrayList<>();
+
+        public PendingHandSettlement() {
+        }
+
+        public PendingHandSettlement(
+                com.poker.game.engine.GameState.Snapshot finalState,
+                java.util.Map<String, Integer> startStacks,
+                java.util.Set<String> humanIds,
+                List<com.poker.history.HandHistoryService.DepartedParticipant> departed
+        ) {
+            this.finalState = finalState;
+            this.startStacks = startStacks == null ? new java.util.HashMap<>() : new java.util.HashMap<>(startStacks);
+            this.humanIds = humanIds == null ? new java.util.LinkedHashSet<>() : new java.util.LinkedHashSet<>(humanIds);
+            this.departed = departed == null ? new ArrayList<>() : new ArrayList<>(departed);
+        }
+
+        public com.poker.game.engine.GameState.Snapshot getFinalState() {
+            return finalState;
+        }
+
+        public void setFinalState(com.poker.game.engine.GameState.Snapshot finalState) {
+            this.finalState = finalState;
+        }
+
+        public java.util.Map<String, Integer> getStartStacks() {
+            return startStacks;
+        }
+
+        public void setStartStacks(java.util.Map<String, Integer> startStacks) {
+            this.startStacks = startStacks;
+        }
+
+        public java.util.Set<String> getHumanIds() {
+            return humanIds;
+        }
+
+        public void setHumanIds(java.util.Set<String> humanIds) {
+            this.humanIds = humanIds;
+        }
+
+        public List<com.poker.history.HandHistoryService.DepartedParticipant> getDeparted() {
+            return departed;
+        }
+
+        public void setDeparted(List<com.poker.history.HandHistoryService.DepartedParticipant> departed) {
+            this.departed = departed;
+        }
+    }
+
     public void addPlayer(PokerTablePlayer player) {
         players.add(player);
         players.sort(Comparator.comparingInt(PokerTablePlayer::getSeat));
@@ -252,6 +315,7 @@ public class PokerTable extends BaseDocument {
 
     public void restoreSnapshot(TableStatus savedStatus, List<PokerTablePlayer> savedPlayers) {
         this.status = savedStatus;
+        this.pendingSettlement = null;
         this.players.clear();
         if (savedPlayers != null) {
             this.players.addAll(savedPlayers);

@@ -39,6 +39,12 @@ public final class GameState {
         foldWinnerId = s.foldWinnerId(); rakeAmount = s.rakeAmount(); studStreetBetsCount = s.studStreetBetsCount();
     }
 
+    public static GameState fromSnapshot(Snapshot s) {
+        GameState state = new GameState(s.gameId(), s.variant(), s.tableConfig());
+        state.restoreFrom(s);
+        return state;
+    }
+
     private final String gameId;
     private final String variant;
     private final TableConfig tableConfig;

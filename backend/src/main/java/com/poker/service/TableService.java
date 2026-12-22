@@ -613,12 +613,12 @@ public class TableService {
                 String cashOutTranId = "CASHOUT_" + tableId + "_" + seated.getId();
                 settleSeatWallet(tableId, userId, cashOut, BotService.isBot(seated), seated.getEscrowId(), cashOutTranId);
                 promoteNextHostIfNeeded(table, userId);
-                syncStatusAndStacks(table, engine);
+                HandHistoryService.DepartedParticipant departed = null;
                 if (handWasActive && leavingPlayer != null) {
                     int startStack = handStartStacks.getOrDefault(tableId, Map.of())
                             .getOrDefault(userId.toString(), leavingPlayer.getChipStack() + leavingPlayer.getHandContribution());
                     int netChips = cashOut - startStack;
-                    HandHistoryService.DepartedParticipant departed = new HandHistoryService.DepartedParticipant(
+                    departed = new HandHistoryService.DepartedParticipant(
                             userId.toString(),
                             seated.getUsername(),
                             cashOut,
@@ -628,18 +628,27 @@ public class TableService {
                             boardAtLeave
                     );
                     departedDuringHand.computeIfAbsent(tableId, k -> new ArrayList<>()).add(departed);
+                }
+                syncStatusAndStacks(table, engine);
+                if (handWasActive && leavingPlayer != null && engine.state().getStatus() == GameStatus.NEXT_HAND) {
+                    preparePendingSettlement(table, engine);
+                }
+                boolean deletingEmptyPrivateRoom = table.isPrivateRoom() && table.getPlayers().isEmpty();
+                if (!deletingEmptyPrivateRoom) {
+                    saveAndCache(table);
+                }
+                if (handWasActive && leavingPlayer != null) {
                     if (engine.state().getStatus() == GameStatus.NEXT_HAND) {
                         recordIfHandCompleted(table, engine, gameStatusBefore);
                     } else if (!BotService.isBot(seated)) {
                         recordMidHandLeaveSafely(table, handNumAtLeave, departed);
                     }
                 }
-                if (table.isPrivateRoom() && table.getPlayers().isEmpty()) {
+                if (deletingEmptyPrivateRoom) {
                     TableDetailResponse detail = TableMapper.toDetail(table);
                     cleanupDeletedPrivateRoom(table);
                     return detail;
                 }
-                saveAndCache(table);
                 TableDetailResponse detail = TableMapper.toDetail(requireTable(tableId));
                 publish(tableId, WsEventType.PLAYER_LEFT);
                 return detail;
@@ -1045,7 +1054,10 @@ public class TableService {
                 return false;
             }
             syncStatusAndStacks(table, engine);
-            tableRepository.save(table);
+            if (before != GameStatus.NEXT_HAND && state.getStatus() == GameStatus.NEXT_HAND) {
+                preparePendingSettlement(table, engine);
+            }
+            saveAndCache(table);
             recordIfHandCompleted(table, engine, before);
             syncTurnTimer(table, engine);
             publish(tableId, eventAfterAction(before, engine, communityBefore));
@@ -1129,6 +1141,9 @@ public class TableService {
                 verifyActiveOwnershipFence(table);
                 engine.apply(action);
                 syncStatusAndStacks(table, engine);
+                if (before != GameStatus.NEXT_HAND && engine.state().getStatus() == GameStatus.NEXT_HAND) {
+                    preparePendingSettlement(table, engine);
+                }
                 saveAndCache(table);
             } catch (RuntimeException ex) {
                 engines.put(tableId, TexasHoldemEngine.restore(engineBefore));
@@ -1263,7 +1278,9 @@ public class TableService {
                         Math.max(0, player.getChipStack())
                 );
             }
-            if (table.getStatus() == TableStatus.WAITING
+            if (table.getPendingSettlement() != null) {
+                flushPendingSettlement(table, engine);
+            } else if (table.getStatus() == TableStatus.WAITING
                     && table.getPlayers().stream().anyMatch(PokerTablePlayer::isLeaveAfterHand)) {
                 cashOutPendingAllInLeavers(table, engine);
             }
@@ -1544,12 +1561,8 @@ public class TableService {
         table.setActiveHandStartStacks(new java.util.LinkedHashMap<>(starts));
     }
 
-    private void recordIfHandCompleted(PokerTable table, TexasHoldemEngine engine, GameStatus before) {
-        if (before == GameStatus.NEXT_HAND || engine.state().getStatus() != GameStatus.NEXT_HAND) {
-            return;
-        }
+    private void preparePendingSettlement(PokerTable table, TexasHoldemEngine engine) {
         UUID tableId = table.getId();
-        table.setActiveHandStartStacks(null);
         Map<String, Integer> starts = handStartStacks.getOrDefault(tableId, Map.of());
         Set<String> humans = new LinkedHashSet<>(handHumanIds.getOrDefault(tableId, Set.of()));
         for (PokerTablePlayer seated : table.getPlayers()) {
@@ -1558,15 +1571,44 @@ public class TableService {
             }
         }
         List<HandHistoryService.DepartedParticipant> departed = departedDuringHand.remove(tableId);
-        settleHandTreasury(table, engine.state(), starts, humans, departed);
+        table.setPendingSettlement(new PokerTable.PendingHandSettlement(
+                engine.state().snapshot(),
+                starts,
+                humans,
+                departed
+        ));
+    }
+
+    private void recordIfHandCompleted(PokerTable table, TexasHoldemEngine engine, GameStatus before) {
+        if (before == GameStatus.NEXT_HAND || engine.state().getStatus() != GameStatus.NEXT_HAND) {
+            return;
+        }
+        if (table.getPendingSettlement() == null) {
+            preparePendingSettlement(table, engine);
+        }
+        flushPendingSettlement(table, engine);
+    }
+
+    private void flushPendingSettlement(PokerTable table, TexasHoldemEngine engine) {
+        PokerTable.PendingHandSettlement pending = table.getPendingSettlement();
+        if (pending == null || pending.getFinalState() == null) {
+            return;
+        }
+        UUID tableId = table.getId();
+        table.setActiveHandStartStacks(null);
+        GameState settledState = GameState.fromSnapshot(pending.getFinalState());
+        Map<String, Integer> starts = pending.getStartStacks() == null ? Map.of() : pending.getStartStacks();
+        Set<String> humans = pending.getHumanIds() == null ? Set.of() : pending.getHumanIds();
+        List<HandHistoryService.DepartedParticipant> departed = pending.getDeparted();
+        settleHandTreasury(table, settledState, starts, humans, departed);
         if (handHistoryService != null) {
-            try {
-                handHistoryService.recordCompletedHand(table, engine.state(), starts, departed, humans);
-            } catch (RuntimeException ex) {
-                log.warn("Failed to persist hand history for table {} hand {}: {}", tableId, engine.state().getHandNumber(), ex.getMessage());
-            }
+            handHistoryService.recordCompletedHand(table, settledState, starts, departed, humans);
         }
         cashOutPendingAllInLeavers(table, engine);
+        table.setPendingSettlement(null);
+        if (!(table.isPrivateRoom() && table.getPlayers().isEmpty())) {
+            saveAndCache(table);
+        }
     }
 
     private void cashOutPendingAllInLeavers(PokerTable table, TexasHoldemEngine engine) {
@@ -1669,6 +1711,7 @@ public class TableService {
             }
         } catch (RuntimeException ex) {
             log.warn("Failed to settle treasury for table {} hand {}: {}", tableIdStr, handNumber, ex.getMessage());
+            throw ex;
         }
     }
 

@@ -10,6 +10,9 @@ import com.poker.entity.PokerTable;
 import com.poker.entity.TableStatus;
 import com.poker.entity.User;
 import com.poker.game.variants.TexasHoldemVariant;
+import com.poker.history.HandHistoryService;
+import com.poker.history.PlayerHandHistory;
+import com.poker.history.PlayerHandHistoryRepository;
 import com.poker.operations.OperationsWalletClient;
 import com.poker.operations.OperatorSession;
 import com.poker.operations.OperatorSessionRepository;
@@ -408,6 +411,176 @@ class Step1SettlementAndWalletTest {
         assertEquals(1, p1StakeCount);
     }
 
+    private enum CrashPoint {
+        BEFORE_TABLE_SAVE,
+        BEFORE_RAKE,
+        BETWEEN_RAKE_AND_BOT_HOUSE,
+        BETWEEN_BOT_HOUSE_AND_HISTORY,
+        BETWEEN_HISTORY_AND_CASHOUT,
+        AFTER_CASHOUT_BEFORE_CLEAR_OUTBOX
+    }
+
+    @Test
+    void partA1_crashBetweenEverySettlementWrite_neverLosesOrDoublePosts() {
+        for (CrashPoint crashPoint : CrashPoint.values()) {
+            var harness = new TableHarness();
+            TableDetailResponse created = harness.tableService.createTable(
+                    harness.p1.getId(),
+                    new CreateTableRequest("Crash " + crashPoint, "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+            UUID tableId = created.id();
+            harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+            harness.tableService.joinTable(tableId, harness.bot.getId(), new JoinTableRequest(1));
+            harness.tableService.startTable(tableId, harness.p1.getId());
+
+            String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
+                    ? harness.p1.getId().toString() : harness.bot.getId().toString();
+            if (first.equals(harness.bot.getId().toString())) {
+                harness.tableService.applyAction(tableId, harness.bot.getId(), new GameActionRequest("CALL", null, null, "c1"));
+            }
+            harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+            harness.tableService.leaveTable(tableId, harness.p1.getId());
+
+            harness.armCrash(crashPoint);
+            try {
+                harness.tableService.applyAction(tableId, harness.bot.getId(), new GameActionRequest("CALL", null, null, "c2"));
+            } catch (RuntimeException expected) {
+                // Simulated crash between persistence/settlement steps
+            }
+            harness.clearCrash();
+
+            // Simulate JVM restart
+            PokerTable persisted = harness.tables.get(tableId);
+            persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+            TableService recovered = harness.newServiceInstance();
+            recovered.engineSnapshot(tableId);
+
+            long rakeCount = harness.walletTxs.values().stream()
+                    .filter(tx -> tx.getIdempotencyKey().startsWith("RAKE_" + tableId + "_"))
+                    .count();
+            long botHouseCount = harness.walletTxs.values().stream()
+                    .filter(tx -> tx.getIdempotencyKey().startsWith("BOT_HOUSE_" + tableId + "_"))
+                    .count();
+            long historyCount = harness.handHistories.size();
+            long cashOutCount = harness.opTransfers.values().stream()
+                    .filter(t -> harness.p1.getId().toString().equals(t.getPlayerId()) && "win".equals(t.getGameType()))
+                    .count();
+
+            if (crashPoint == CrashPoint.BEFORE_TABLE_SAVE) {
+                assertEquals(0, rakeCount, "Voided hand must not post RAKE");
+                assertEquals(0, botHouseCount, "Voided hand must not post BOT_HOUSE");
+                assertEquals(0, historyCount, "Voided hand must not record completed history");
+                assertEquals(1, cashOutCount, "All-in leaver still cashes out restored starting stack once");
+            } else {
+                assertEquals(1, rakeCount, "RAKE must be posted exactly once for " + crashPoint);
+                assertEquals(1, botHouseCount, "BOT_HOUSE must be posted exactly once for " + crashPoint);
+                assertEquals(1, historyCount, "HandHistory must be recorded exactly once for " + crashPoint);
+                assertEquals(1, cashOutCount, "All-in leaver cashout must be posted exactly once for " + crashPoint);
+                assertEquals(null, harness.tables.get(tableId).getPendingSettlement(),
+                        "Outbox must be cleared after recovery for " + crashPoint);
+            }
+        }
+    }
+
+    @Test
+    void partA2_restartWhenSavedStatusIsNextHandWithLeaveAfterHandPlayer() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("NextHand Leaver Restart", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+
+        PokerTable persisted = harness.tables.get(tableId);
+        // Saved status reflects NEXT_HAND (mapped to TableStatus.WAITING) with a leaveAfterHand player
+        persisted.setStatus(TableStatus.WAITING);
+        persisted.setActiveHandStartStacks(null);
+        persisted.setPendingSettlement(null);
+        persisted.getPlayers().stream()
+                .filter(p -> harness.p1.getId().equals(p.getUserId()))
+                .findFirst().orElseThrow()
+                .setLeaveAfterHand(true);
+        persisted.getPlayers().stream()
+                .filter(p -> harness.p1.getId().equals(p.getUserId()))
+                .findFirst().orElseThrow()
+                .setChipStack(1350);
+        persisted.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+
+        TableService recovered = harness.newServiceInstance();
+        recovered.engineSnapshot(tableId);
+
+        assertTrue(persisted.getPlayers().stream().noneMatch(p -> harness.p1.getId().equals(p.getUserId())));
+        assertEquals(1, persisted.getPlayers().size());
+        var p1Wins = harness.opTransfers.values().stream()
+                .filter(t -> harness.p1.getId().toString().equals(t.getPlayerId()) && "win".equals(t.getGameType()))
+                .toList();
+        assertEquals(1, p1Wins.size());
+        assertEquals(1350, p1Wins.getFirst().getWin().intValue());
+    }
+
+    @Test
+    void partA3_leaveTableWhileOtherPlayerIsAllInForLess_exactChipDistribution() {
+        var harness = new TableHarness();
+        TableDetailResponse created = harness.tableService.createTable(
+                harness.p1.getId(),
+                new CreateTableRequest("LeaveTable AllInForLess", "TEXAS_HOLDEM", 10, 20, 6, 1000, false));
+        UUID tableId = created.id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.joinTable(tableId, harness.p3.getId(), new JoinTableRequest(2));
+
+        // Set p2 short-stacked (400) before starting the hand so total chips = 1000 + 400 + 1000 = 2400
+        PokerTable table = harness.tables.get(tableId);
+        table.getPlayers().stream().filter(p -> harness.p2.getId().equals(p.getUserId()))
+                .findFirst().orElseThrow().setChipStack(400);
+        table.setOwnerLeaseUntil(java.time.Instant.now().minusSeconds(5));
+        TableService svc = harness.newServiceInstance();
+        svc.startTable(tableId, harness.p1.getId());
+
+        // Play preflop: p2 goes all-in for 400, p1 and p3 match 700
+        for (int step = 0; step < 12; step++) {
+            var st = svc.engineSnapshot(tableId).state();
+            if (!st.isBettingActive() || st.getBettingRound() != BettingRound.PRE_FLOP) {
+                break;
+            }
+            String actorId = st.currentPlayer().getPlayerId();
+            if (actorId.equals(harness.p2.getId().toString())) {
+                svc.applyAction(tableId, harness.p2.getId(), new GameActionRequest("ALL_IN", null, null, "p2a-" + step));
+            } else if (st.getCurrentBet() < 700) {
+                svc.applyAction(tableId, UUID.fromString(actorId), new GameActionRequest("RAISE", 700, null, "r-" + step));
+            } else {
+                svc.applyAction(tableId, UUID.fromString(actorId), new GameActionRequest("CALL", null, null, "c-" + step));
+            }
+        }
+
+        // On the flop (or if still betting), p3 uses Leave Table (not normal fold) while p2 is all-in for 400
+        var beforeLeave = svc.engineSnapshot(tableId).state();
+        assertTrue(beforeLeave.player(harness.p2.getId().toString()).isAllIn());
+        assertEquals(700, beforeLeave.player(harness.p3.getId().toString()).getHandContribution());
+
+        svc.leaveTable(tableId, harness.p3.getId());
+
+        var after = svc.engineSnapshot(tableId).state();
+        assertEquals(GameStatus.NEXT_HAND, after.getStatus());
+
+        int p1Stack = after.player(harness.p1.getId().toString()).getChipStack();
+        int p2Stack = after.player(harness.p2.getId().toString()).getChipStack();
+        int p3CashOut = harness.opTransfers.values().stream()
+                .filter(t -> harness.p3.getId().toString().equals(t.getPlayerId()) && "win".equals(t.getGameType()))
+                .mapToInt(t -> t.getWin().intValue())
+                .sum();
+        int rake = after.getRakeAmount();
+
+        // p3 left with 300 unbet chips; p3's 700 stayed in the pot.
+        assertEquals(300, p3CashOut);
+        // Contested pot = 400*3 (main=1200) + 300*2 (side=600) = 1800; 5% = 90, capped at 3*BB = 60.
+        assertEquals(60, rake);
+        // Exact chip conservation across all 2400 starting chips:
+        assertEquals(2400, p1Stack + p2Stack + p3CashOut + rake);
+        // p1 was the only remaining eligible player in the 600 side pot, so p1 must receive at least the side pot share.
+        assertTrue(p1Stack >= 560);
+    }
+
     private static final class TableHarness {
         final Map<UUID, PokerTable> tables = new ConcurrentHashMap<>();
         final Map<UUID, User> users = new ConcurrentHashMap<>();
@@ -416,24 +589,40 @@ class Step1SettlementAndWalletTest {
         final Map<String, StakeEscrow> escrows = new ConcurrentHashMap<>();
         final Map<String, OperatorSession> sessions = new ConcurrentHashMap<>();
         final Map<String, OperatorTransfer> opTransfers = new ConcurrentHashMap<>();
+        final Map<String, PlayerHandHistory> handHistories = new ConcurrentHashMap<>();
         final PokerTableRepository tableRepo = mock(PokerTableRepository.class);
         final UserRepository userRepo = mock(UserRepository.class);
+        final HandHistoryService handHistoryService;
         final WalletService walletService;
         final StakeEscrowService stakeEscrowService;
         final TableService tableService;
         final java.util.concurrent.atomic.AtomicBoolean failCashOut = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicReference<CrashPoint> armedCrash = new java.util.concurrent.atomic.AtomicReference<>(null);
+        final java.util.concurrent.atomic.AtomicBoolean sawCashOutInRun = new java.util.concurrent.atomic.AtomicBoolean(false);
         final User p1 = new User(UUID.randomUUID(), "alice_op", "alice@poker.local", "hash");
         final User p2 = new User(UUID.randomUUID(), "bob_op", "bob@poker.local", "hash");
+        final User p3 = new User(UUID.randomUUID(), "carol_op", "carol@poker.local", "hash");
+        final User bot = new User(UUID.randomUUID(), "bot_house_1", "bot_house_1@bot.local", "hash");
 
         TableHarness() {
             users.put(p1.getId(), p1);
             users.put(p2.getId(), p2);
+            users.put(p3.getId(), p3);
+            users.put(bot.getId(), bot);
             sessions.put(p1.getId().toString(), new OperatorSession(p1.getId().toString(), "tok-1", "PARTNER", "1001", "INR"));
             sessions.put(p2.getId().toString(), new OperatorSession(p2.getId().toString(), "tok-2", "PARTNER", "1001", "INR"));
+            sessions.put(p3.getId().toString(), new OperatorSession(p3.getId().toString(), "tok-3", "PARTNER", "1001", "INR"));
 
             when(tableRepo.save(any(PokerTable.class))).thenAnswer(inv -> {
                 PokerTable t = inv.getArgument(0);
                 t.ensureId();
+                CrashPoint cp = armedCrash.get();
+                if (cp == CrashPoint.BEFORE_TABLE_SAVE && t.getPendingSettlement() != null) {
+                    throw new IllegalStateException("Simulated crash BEFORE_TABLE_SAVE");
+                }
+                if (cp == CrashPoint.AFTER_CASHOUT_BEFORE_CLEAR_OUTBOX && sawCashOutInRun.get() && t.getPendingSettlement() == null) {
+                    throw new IllegalStateException("Simulated crash AFTER_CASHOUT_BEFORE_CLEAR_OUTBOX");
+                }
                 tables.put(t.getId(), t);
                 return t;
             });
@@ -459,6 +648,13 @@ class Step1SettlementAndWalletTest {
             when(txRepo.existsByIdempotencyKey(anyString())).thenAnswer(inv -> walletTxs.containsKey(inv.<String>getArgument(0)));
             when(txRepo.insert(any(WalletTransaction.class))).thenAnswer(inv -> {
                 WalletTransaction tx = inv.getArgument(0);
+                CrashPoint cp = armedCrash.get();
+                if (cp == CrashPoint.BEFORE_RAKE && tx.getIdempotencyKey().startsWith("RAKE_")) {
+                    throw new IllegalStateException("Simulated crash BEFORE_RAKE");
+                }
+                if (cp == CrashPoint.BETWEEN_RAKE_AND_BOT_HOUSE && tx.getIdempotencyKey().startsWith("BOT_HOUSE_")) {
+                    throw new IllegalStateException("Simulated crash BETWEEN_RAKE_AND_BOT_HOUSE");
+                }
                 walletTxs.put(tx.getIdempotencyKey(), tx);
                 return tx;
             });
@@ -504,10 +700,27 @@ class Step1SettlementAndWalletTest {
                 if (failCashOut.get() && tranId.startsWith("CASHOUT_")) {
                     throw new com.poker.exception.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "WALLET_UNAVAILABLE", "Simulated cashout failure");
                 }
+                if (armedCrash.get() == CrashPoint.BETWEEN_HISTORY_AND_CASHOUT && tranId.startsWith("CASHOUT_")) {
+                    throw new IllegalStateException("Simulated crash BETWEEN_HISTORY_AND_CASHOUT");
+                }
+                if (tranId.startsWith("CASHOUT_")) {
+                    sawCashOutInRun.set(true);
+                }
                 BigDecimal bet = inv.getArgument(3);
                 BigDecimal win = inv.getArgument(4);
                 return BigDecimal.valueOf(bal.addAndGet(win.intValue() - bet.intValue()));
             });
+
+            PlayerHandHistoryRepository historyRepo = mock(PlayerHandHistoryRepository.class);
+            when(historyRepo.save(any(PlayerHandHistory.class))).thenAnswer(inv -> {
+                if (armedCrash.get() == CrashPoint.BETWEEN_BOT_HOUSE_AND_HISTORY) {
+                    throw new IllegalStateException("Simulated crash BETWEEN_BOT_HOUSE_AND_HISTORY");
+                }
+                PlayerHandHistory doc = inv.getArgument(0);
+                handHistories.put(doc.getId(), doc);
+                return doc;
+            });
+            this.handHistoryService = new HandHistoryService(historyRepo);
 
             OperatorTransferService transferService = new OperatorTransferService(transferRepo, client, sessionRepo);
             this.walletService = new WalletService(accountRepo, txRepo, new WalletProperties(), sessionRepo, client, transferService);
@@ -515,10 +728,20 @@ class Step1SettlementAndWalletTest {
             this.tableService = newServiceInstance();
         }
 
+        void armCrash(CrashPoint cp) {
+            sawCashOutInRun.set(false);
+            armedCrash.set(cp);
+        }
+
+        void clearCrash() {
+            armedCrash.set(null);
+            sawCashOutInRun.set(false);
+        }
+
         TableService newServiceInstance() {
             return new TableService(
                     tableRepo, userRepo, new TableProperties(), mock(ApplicationEventPublisher.class),
-                    walletService, stakeEscrowService);
+                    walletService, stakeEscrowService, handHistoryService);
         }
     }
 }

@@ -199,6 +199,8 @@ public class TexasHoldemEngine {
             advanceDiscardTurn(player.getSeat());
         } else if (wasCurrentTurn && state.isDrawActive()) {
             advanceDrawTurn(player.getSeat());
+        } else if (state.isBettingActive() && turnManager.onlyOneCanActAndMatched(state)) {
+            advanceFromCompletedRound();
         } else if (wasCurrentTurn && state.isBettingActive()) {
             afterAction();
         }
