@@ -190,11 +190,17 @@ class Step4SecurityTest {
         try {
             SecurityContextHolder.getContext().setAuthentication(
                     new UsernamePasswordAuthenticationToken(opId.toString(), "n/a", List.of()));
-            MockHttpServletRequest joinReq = new MockHttpServletRequest("POST", "/api/tables/123/join");
-            joinReq.setRemoteAddr("10.0.0.5");
-            joinReq.addHeader("CF-IPCountry", "US");
-            assertEquals("REAL_MONEY_DISABLED",
-                    assertThrows(ApiException.class, () -> geo.checkRequest(joinReq)).getCode());
+            for (String blockedPath : List.of(
+                    "/api/tables/123/join",
+                    "/api/tables/123/rebuy",
+                    "/api/tournaments/123/register"
+            )) {
+                MockHttpServletRequest req = new MockHttpServletRequest("POST", blockedPath);
+                req.setRemoteAddr("10.0.0.5");
+                req.addHeader("CF-IPCountry", "US");
+                assertEquals("REAL_MONEY_DISABLED",
+                        assertThrows(ApiException.class, () -> geo.checkRequest(req)).getCode(), blockedPath);
+            }
 
             // Cash-out remains allowed
             MockHttpServletRequest leaveReq = new MockHttpServletRequest("POST", "/api/tables/123/leave");
@@ -204,6 +210,33 @@ class Step4SecurityTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    void guestPlayMoneyBuyIns_doNotCountAgainstMoneyBuyInLimit() {
+        var harness = new Harness();
+        User guest = new User(UUID.randomUUID(), "guest_player", "guest_player@guest.local", "hash");
+        harness.users.put(guest.getId(), guest);
+        harness.walletService.credit(
+                guest.getId().toString(),
+                BigDecimal.valueOf(5_000),
+                "STARTING_BALANCE",
+                "STARTING_" + guest.getId(),
+                null,
+                "Starting balance",
+                Map.of()
+        );
+
+        BuyInLimitService mockLimits = mock(BuyInLimitService.class);
+        harness.tableService.setBuyInLimitServiceForTest(mockLimits);
+
+        UUID tableId = harness.tableService.createTable(
+                guest.getId(),
+                new CreateTableRequest("Guest Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, false)).id();
+        harness.tableService.joinTable(tableId, guest.getId(), new JoinTableRequest(0));
+
+        // Guest play-money buy-in must never reserve against money BuyInLimitService
+        org.mockito.Mockito.verifyNoInteractions(mockLimits);
     }
 
     @Test

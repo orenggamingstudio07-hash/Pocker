@@ -551,9 +551,10 @@ public class TableService {
 
             String escrowId = request != null ? request.prepaidEscrowId() : null;
             boolean reservedHere = !bot && (escrowId == null || escrowId.isBlank());
+            boolean realMoneyPlayer = !bot && isOperatorUser(userId);
             BuyInLimitService.BuyInReservation limitReservation = null;
             if (!bot) {
-                if (reservedHere && buyInLimitService != null) {
+                if (reservedHere && realMoneyPlayer && buyInLimitService != null) {
                     limitReservation = buyInLimitService.reserveBuyIn(userId.toString(), table.getStartingChips());
                 }
                 if (reservedHere) {
@@ -891,7 +892,7 @@ public class TableService {
             String rebuyTranId = "REBUY_" + table.getId() + "_" + seated.getUserId() + "_" + engine.state().getHandNumber();
             BuyInLimitService.BuyInReservation limitReservation = null;
             try {
-                if (buyInLimitService != null) {
+                if (isOperatorUser(seated.getUserId()) && buyInLimitService != null) {
                     limitReservation = buyInLimitService.reserveBuyIn(seated.getUserId().toString(), buyIn);
                 }
                 String escrowId = stakeEscrowService.reserveRebuy(

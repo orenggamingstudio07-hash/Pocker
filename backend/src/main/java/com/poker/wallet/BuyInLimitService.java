@@ -1,8 +1,12 @@
 package com.poker.wallet;
 
 import com.poker.config.BuyInLimitProperties;
+import com.poker.config.GeoProperties;
 import com.poker.exception.ApiException;
+import com.poker.operations.OperatorSessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -26,6 +30,10 @@ public class BuyInLimitService {
     private final BuyInLimitProperties properties;
     private final MongoTemplate mongoTemplate;
     private final Clock clock;
+    @Autowired(required = false)
+    private GeoProperties geoProperties;
+    @Autowired(required = false)
+    private OperatorSessionRepository operatorSessions;
 
     @Autowired
     public BuyInLimitService(
@@ -141,5 +149,25 @@ public class BuyInLimitService {
 
     private static ApiException limitUnavailable(String message) {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "BUY_IN_LIMIT_UNAVAILABLE", message);
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void purgeNonRealMoneyUsage() {
+        if (mongoTemplate == null) {
+            return;
+        }
+        if (geoProperties != null && !geoProperties.isRealMoneyEnabled()) {
+            mongoTemplate.remove(new Query(), BuyInLimitUsage.class);
+            return;
+        }
+        if (operatorSessions != null) {
+            var usages = mongoTemplate.findAll(BuyInLimitUsage.class);
+            for (BuyInLimitUsage usage : usages) {
+                if (usage.getPlayerId() != null
+                        && operatorSessions.findByPlayerId(usage.getPlayerId()).isEmpty()) {
+                    mongoTemplate.remove(Query.query(Criteria.where("_id").is(usage.getId())), BuyInLimitUsage.class);
+                }
+            }
+        }
     }
 }

@@ -225,4 +225,36 @@ class RazzStandardComplianceTest {
         );
         assertThrows(IllegalArgumentException.class, () -> service.create(UUID.randomUUID(), req));
     }
+
+    @Test
+    void razzMidGameJoinAndSitIn_dealsImmediatelyWithoutWaitingForBigBlindOrChargingBlinds() {
+        TexasHoldemEngine engine = new TexasHoldemEngine(
+                new TableConfig(10, 20, 1000, 7, 5, 2),
+                new RazzVariant(),
+                new SecureRandom()
+        );
+        engine.sitPlayer("a", "Alice", 0, 1000);
+        engine.sitPlayer("b", "Bob", 1, 1000);
+        engine.startHand();
+
+        // Complete Hand 1 by folding
+        String first = engine.state().currentPlayer().getPlayerId();
+        engine.apply(PlayerAction.fold(first));
+        assertEquals(GameStatus.NEXT_HAND, engine.state().getStatus());
+
+        // Mid-game joiner 'c' and sitting-out/sitting-in player 'a'
+        engine.sitPlayer("c", "Carol", 2, 1000);
+        engine.state().player("a").setSittingOut(true);
+        engine.sitIn("a");
+        assertFalse(engine.state().player("c").isWaitingForBigBlind());
+        assertFalse(engine.state().player("a").isWaitingForBigBlind());
+
+        engine.startHand();
+        assertEquals(GameStatus.THIRD_STREET, engine.state().getStatus());
+        // All 3 players dealt 3 cards immediately; no blinds charged (only 2 ante each + 5 bring-in = 11)
+        assertEquals(3, engine.state().player("a").getHoleCards().size());
+        assertEquals(3, engine.state().player("b").getHoleCards().size());
+        assertEquals(3, engine.state().player("c").getHoleCards().size());
+        assertEquals(11, engine.state().getPot());
+    }
 }

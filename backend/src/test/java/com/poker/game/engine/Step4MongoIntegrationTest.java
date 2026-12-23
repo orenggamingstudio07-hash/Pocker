@@ -1,14 +1,21 @@
 package com.poker.game.engine;
 
 import com.poker.config.BuyInLimitProperties;
+import com.poker.entity.User;
 import com.poker.exception.ApiException;
 import com.poker.support.AbstractMongoTest;
+import com.poker.tournament.dto.BlindLevelRequest;
+import com.poker.tournament.dto.CreateTournamentRequest;
+import com.poker.tournament.entity.*;
+import com.poker.tournament.service.TournamentRegistrationService;
+import com.poker.tournament.service.TournamentService;
 import com.poker.wallet.BuyInLimitService;
 import com.poker.wallet.BuyInLimitUsage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Clock;
@@ -16,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -23,6 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
@@ -31,6 +40,12 @@ class Step4MongoIntegrationTest extends AbstractMongoTest {
 
     @Autowired
     private MongoTemplate mongoTemplate;
+    @Autowired
+    private TournamentRegistrationService tournamentRegistrationService;
+    @Autowired
+    private TournamentService tournamentService;
+    @Autowired
+    private BuyInLimitService buyInLimitService;
 
     @Test
     void buyInLimits_concurrentRequestsAgainstRealMongoDb_neverExceedDailyOrMonthlyLimit() throws Exception {
@@ -126,5 +141,43 @@ class Step4MongoIntegrationTest extends AbstractMongoTest {
         assertEquals(0L, mongoTemplate.findById(playerId + ":DAILY:2026-12-23", BuyInLimitUsage.class).getUsedAmount());
         assertEquals(2000L, mongoTemplate.findById(playerId + ":DAILY:2026-12-24", BuyInLimitUsage.class).getUsedAmount());
         assertEquals(2000L, mongoTemplate.findById(playerId + ":MONTHLY:2026-12", BuyInLimitUsage.class).getUsedAmount());
+    }
+
+    @Test
+    void tournamentRegistrationVirtualChips_doNotCountAgainstBuyInLimit_andPurgeCleansLegacyUsage() {
+        mongoTemplate.remove(new Query(), BuyInLimitUsage.class);
+
+        UUID userId = UUID.randomUUID();
+        mongoTemplate.insert(new User(userId, "tourney_" + userId.toString().substring(0, 6), userId + "@local", "hash"));
+        UUID organizerId = UUID.randomUUID();
+        Instant now = Instant.now();
+        var created = tournamentService.create(organizerId, new CreateTournamentRequest(
+                "Virtual Chips Tourney",
+                "Free chips",
+                null,
+                TournamentStartMode.SCHEDULED,
+                TournamentTableMode.SINGLE_TABLE,
+                TournamentVisibility.PUBLIC,
+                6,
+                2,
+                6,
+                500_000,
+                now.minusSeconds(60),
+                now.plusSeconds(3600),
+                now.plusSeconds(7200),
+                null,
+                List.of(new BlindLevelRequest(1, 10, 20, 0, 300, false))
+        ));
+        tournamentService.transition(created.id(), TournamentStatus.REGISTRATION_OPEN);
+
+        tournamentRegistrationService.register(created.id(), userId);
+
+        // Tournament virtual chips must NOT create any BuyInLimitUsage record
+        assertEquals(0, mongoTemplate.findAll(BuyInLimitUsage.class).size());
+
+        // Legacy virtual/guest usage already in DB is purged on startup when real-money is disabled
+        mongoTemplate.insert(new BuyInLimitUsage(userId + ":DAILY:2026-12-23", userId.toString(), "DAILY", "2026-12-23", 500_000L));
+        buyInLimitService.purgeNonRealMoneyUsage();
+        assertNull(mongoTemplate.findById(userId + ":DAILY:2026-12-23", BuyInLimitUsage.class));
     }
 }
