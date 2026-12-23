@@ -571,7 +571,10 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     sendLock.current = tournament
     setSending(true)
     try {
-      sendAction(gameId, tournament ? { ...request, actionVersion: state?.tournament?.actionVersion } : request)
+      sendAction(gameId, {
+        ...request,
+        actionVersion: tournament ? state?.tournament?.actionVersion : state?.actionVersion,
+      })
     } catch (cause: unknown) {
       sendLock.current = false
       setSending(false)

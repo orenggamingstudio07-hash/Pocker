@@ -188,11 +188,12 @@ class HandHistoryServiceTest {
         tableService.startTable(tableId, player1.getId());
 
         while (tableService.engineSnapshot(tableId).state().isDiscardActive()) {
-            PlayerState discardActor = tableService.engineSnapshot(tableId).state().currentPlayer();
+            var snap = tableService.engineSnapshot(tableId).state();
+            PlayerState discardActor = snap.currentPlayer();
             tableService.applyAction(
                     tableId,
                     UUID.fromString(discardActor.getPlayerId()),
-                    new GameActionRequest("DISCARD", null, List.of(0), "d-" + discardActor.getPlayerId()));
+                    new GameActionRequest("DISCARD", null, List.of(0), "d-" + discardActor.getPlayerId(), snap.getActionVersion()));
         }
 
         TexasHoldemEngine eng = tableService.engineSnapshot(tableId);
@@ -200,7 +201,7 @@ class HandHistoryServiceTest {
         UUID folderId = UUID.fromString(firstActor.getPlayerId());
         UUID winnerId = folderId.equals(player1.getId()) ? player2.getId() : player1.getId();
 
-        tableService.applyAction(tableId, folderId, new GameActionRequest("FOLD", null, null, "fold-1"));
+        tableService.applyAction(tableId, folderId, new GameActionRequest("FOLD", null, null, "fold-1", eng.state().getActionVersion()));
 
         HandHistoryDtos.HistoryPage winnerPage = handHistoryService.getPlayerHistory(
                 winnerId.toString(), variant, "ALL", 0, 20);
@@ -254,8 +255,9 @@ class HandHistoryServiceTest {
         assertEquals("FOLDED", immediate.rows().get(0).outcome());
 
         // Finish remaining hand between the 2 remaining players
-        UUID actor2 = UUID.fromString(tableService.engineSnapshot(tableId).state().currentPlayer().getPlayerId());
-        tableService.applyAction(tableId, actor2, new GameActionRequest("FOLD", null, null, "fold-end"));
+        var snap2 = tableService.engineSnapshot(tableId).state();
+        UUID actor2 = UUID.fromString(snap2.currentPlayer().getPlayerId());
+        tableService.applyAction(tableId, actor2, new GameActionRequest("FOLD", null, null, "fold-end", snap2.getActionVersion()));
 
         HandHistoryDtos.HistoryPage completed = handHistoryService.getPlayerHistory(leaverId.toString(), "OMAHA", "ALL", 0, 20);
         assertEquals(1, completed.rows().size());

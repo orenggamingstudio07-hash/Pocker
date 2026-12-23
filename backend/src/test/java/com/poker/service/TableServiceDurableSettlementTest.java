@@ -304,11 +304,12 @@ class TableServiceDurableSettlementTest {
         TableStateResponse started = tableService.startTable(tableId, player1.getId());
         int discSeq = 0;
         while (tableService.engineSnapshot(tableId).state().isDiscardActive()) {
-            PlayerState discardActor = tableService.engineSnapshot(tableId).state().currentPlayer();
+            var st = tableService.engineSnapshot(tableId).state();
+            PlayerState discardActor = st.currentPlayer();
             started = tableService.applyAction(
                     tableId,
                     UUID.fromString(discardActor.getPlayerId()),
-                    new GameActionRequest("DISCARD", null, List.of(0), "disc-" + (++discSeq)));
+                    new GameActionRequest("DISCARD", null, List.of(0), "disc-" + (++discSeq), st.getActionVersion()));
         }
 
         PlayerState current = tableService.engineSnapshot(tableId).state().currentPlayer();
@@ -326,17 +327,19 @@ class TableServiceDurableSettlementTest {
                 ? started.legalActions().minBetOrRaiseTo()
                 : null;
 
+        long v1 = tableService.engineSnapshot(tableId).state().getActionVersion();
         ApiException blocked = assertThrows(ApiException.class, () -> tableService.applyAction(
                 tableId,
                 actingUserId,
-                new GameActionRequest(attemptedAction, attemptedAmount, null, "req-1")));
+                new GameActionRequest(attemptedAction, attemptedAmount, null, "req-1", v1)));
         assertEquals(HttpStatus.UNAUTHORIZED, blocked.getStatus());
         assertEquals("OPERATOR_SESSION_EXPIRED", blocked.getCode());
         assertEquals(actingBeforeChips, tableService.engineSnapshot(tableId).state().player(actingUserId.toString()).getChipStack());
 
         // Folding remains allowed so an expired seat cannot stall or deadlock the table
+        long v2 = tableService.engineSnapshot(tableId).state().getActionVersion();
         TableStateResponse folded = tableService.applyAction(
-                tableId, actingUserId, new GameActionRequest("FOLD", null, null, "req-fold"));
+                tableId, actingUserId, new GameActionRequest("FOLD", null, null, "req-fold", v2));
         assertTrue(folded.players().stream().anyMatch(p -> p.playerId().equals(actingUserId) && p.folded()));
     }
 
@@ -375,11 +378,11 @@ class TableServiceDurableSettlementTest {
                 eng = tableService.engineSnapshot(tableId);
             }
             UUID firstActor = UUID.fromString(eng.state().currentPlayer().getPlayerId());
-            tableService.applyAction(tableId, firstActor, new GameActionRequest("ALL_IN", null, null, "allin-" + attempt));
+            tableService.applyAction(tableId, firstActor, new GameActionRequest("ALL_IN", null, null, "allin-" + attempt, eng.state().getActionVersion()));
             eng = tableService.engineSnapshot(tableId);
             if (eng.state().isBettingActive()) {
                 UUID secondActor = UUID.fromString(eng.state().currentPlayer().getPlayerId());
-                tableService.applyAction(tableId, secondActor, new GameActionRequest("CALL", null, null, "call-" + attempt));
+                tableService.applyAction(tableId, secondActor, new GameActionRequest("CALL", null, null, "call-" + attempt, eng.state().getActionVersion()));
             }
             if (tableService.engineSnapshot(tableId).state().getPlayers().stream().anyMatch(p -> p.getChipStack() == 0)) {
                 break;
@@ -538,28 +541,28 @@ class TableServiceDurableSettlementTest {
         String actor1 = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
                 ? human.getId().toString() : bot.getId().toString();
         if (actor1.equals(bot.getId().toString())) {
-            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CALL", null, null, "b1"));
-            tableService.applyAction(tableId, human.getId(), new GameActionRequest("CHECK", null, null, "h1"));
+            act(tableId, bot.getId(), "CALL", null, "b1");
+            act(tableId, human.getId(), "CHECK", null, "h1");
         } else {
-            tableService.applyAction(tableId, human.getId(), new GameActionRequest("CALL", null, null, "h1"));
-            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CHECK", null, null, "b1"));
+            act(tableId, human.getId(), "CALL", null, "h1");
+            act(tableId, bot.getId(), "CHECK", null, "b1");
         }
         String flopActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
                 ? human.getId().toString() : bot.getId().toString();
         if (flopActor.equals(bot.getId().toString())) {
-            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("BET", 20, null, "b2"));
-            tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h2"));
+            act(tableId, bot.getId(), "BET", 20, "b2");
+            act(tableId, human.getId(), "FOLD", null, "h2");
         } else {
-            tableService.applyAction(tableId, human.getId(), new GameActionRequest("BET", 20, null, "h2"));
-            tableService.applyAction(tableId, bot.getId(), new GameActionRequest("CALL", null, null, "b2"));
+            act(tableId, human.getId(), "BET", 20, "h2");
+            act(tableId, bot.getId(), "CALL", null, "b2");
             // Turn: fold
             String turnActor = tableService.getState(tableId, human.getId()).currentTurnSeat() == 0
                     ? human.getId().toString() : bot.getId().toString();
             if (turnActor.equals(bot.getId().toString())) {
-                tableService.applyAction(tableId, bot.getId(), new GameActionRequest("BET", 20, null, "b3"));
-                tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h3"));
+                act(tableId, bot.getId(), "BET", 20, "b3");
+                act(tableId, human.getId(), "FOLD", null, "h3");
             } else {
-                tableService.applyAction(tableId, human.getId(), new GameActionRequest("FOLD", null, null, "h3"));
+                act(tableId, human.getId(), "FOLD", null, "h3");
             }
         }
 
@@ -608,5 +611,10 @@ class TableServiceDurableSettlementTest {
         assertEquals(betTx.getRoundId(), winTx.getRoundId());
         assertEquals(new BigDecimal("1000"), betTx.getBet());
         assertEquals(new BigDecimal("1000"), winTx.getWin());
+    }
+
+    private TableStateResponse act(UUID tableId, UUID userId, String action, Integer amount, String requestId) {
+        long version = tableService.engineSnapshot(tableId).state().getActionVersion();
+        return tableService.applyAction(tableId, userId, new GameActionRequest(action, amount, null, requestId, version));
     }
 }

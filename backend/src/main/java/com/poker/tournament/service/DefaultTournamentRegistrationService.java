@@ -14,7 +14,9 @@ import com.poker.tournament.entity.TournamentStartMode;
 import com.poker.tournament.entity.TournamentVisibility;
 import com.poker.tournament.repository.TournamentEntrantRepository;
 import com.poker.tournament.repository.TournamentRepository;
+import com.poker.wallet.BuyInLimitService;
 import org.bson.Document;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -40,6 +42,8 @@ public class DefaultTournamentRegistrationService implements TournamentRegistrat
     private final TournamentEntrantRepository entrants;
     private final UserRepository users;
     private final TournamentAssignmentService assignments;
+    @Autowired(required = false)
+    private BuyInLimitService buyInLimitService;
 
     public DefaultTournamentRegistrationService(TournamentTransactions transactions,
             TournamentRepository tournaments, TournamentEntrantRepository entrants, UserRepository users,
@@ -155,9 +159,15 @@ public class DefaultTournamentRegistrationService implements TournamentRegistrat
             tx.save(entry);
             registered--;
             state = WITHDRAWN;
+            if (buyInLimitService != null) {
+                buyInLimitService.releaseBuyIn(user.toString(), locked.getStartingVirtualChips());
+            }
         } else if (!active(state)) {
             if (registered >= locked.getMaximumEntrants()) {
                 throw new ApiException(HttpStatus.CONFLICT, "TOURNAMENT_FULL", "Tournament registration is full.");
+            }
+            if (buyInLimitService != null) {
+                buyInLimitService.reserveBuyIn(user.toString(), locked.getStartingVirtualChips());
             }
             if (entry == null) tx.insert(TournamentEntrant.registration(id, user, changedAt));
             else {

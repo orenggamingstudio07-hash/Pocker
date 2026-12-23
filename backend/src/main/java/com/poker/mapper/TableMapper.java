@@ -144,7 +144,8 @@ public final class TableMapper {
                 ),
                 viewerId,
                 turnDeadline,
-                tournamentInfo(table)
+                tournamentInfo(table),
+                state.getActionVersion()
         );
     }
 

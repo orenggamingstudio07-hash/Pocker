@@ -206,9 +206,9 @@ class Step1SettlementAndWalletTest {
         String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                 ? harness.p1.getId().toString() : harness.p2.getId().toString();
         if (first.equals(harness.p2.getId().toString())) {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "r1"));
+            harness.act(tableId, harness.p2.getId(), "CALL", null, "r1");
         }
-        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "p1-allin"));
+        harness.act(tableId, harness.p1.getId(), "ALL_IN", null, "p1-allin");
 
         // p1 clicks Leave Table while all-in -> stays in hand (!folded), no cashout yet
         harness.tableService.leaveTable(tableId, harness.p1.getId());
@@ -217,7 +217,7 @@ class Step1SettlementAndWalletTest {
         assertTrue(liveEngine.state().player(harness.p1.getId().toString()).isAllIn());
 
         // p2 calls -> hand finishes, p1 is automatically cashed out if seated with leaveAfterHand
-        harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "p2-call"));
+        harness.act(tableId, harness.p2.getId(), "CALL", null, "p2-call");
         assertTrue(harness.tables.get(tableId).getPlayers().stream()
                 .noneMatch(p -> harness.p1.getId().equals(p.getUserId())));
         // Total chips conserved across p1 + p2 wallets + rake
@@ -291,7 +291,7 @@ class Step1SettlementAndWalletTest {
         String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                 ? harness.p1.getId().toString() : harness.p2.getId().toString();
         UUID folder = UUID.fromString(first);
-        harness.tableService.applyAction(tableId, folder, new GameActionRequest("FOLD", null, null, "f1"));
+        harness.act(tableId, folder, "FOLD", null, "f1");
 
         PokerTable persisted = harness.tables.get(tableId);
         assertEquals(TableStatus.WAITING, persisted.getStatus());
@@ -319,15 +319,15 @@ class Step1SettlementAndWalletTest {
         String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                 ? harness.p1.getId().toString() : harness.p2.getId().toString();
         if (first.equals(harness.p2.getId().toString())) {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+            harness.act(tableId, harness.p2.getId(), "CALL", null, "c1");
         }
-        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.act(tableId, harness.p1.getId(), "ALL_IN", null, "a1");
         harness.tableService.leaveTable(tableId, harness.p1.getId());
 
         // Fail cashout during settlement -> p1 remains seated with leaveAfterHand=true and settled stack
         harness.failCashOut.set(true);
         try {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c2"));
+            harness.act(tableId, harness.p2.getId(), "CALL", null, "c2");
         } catch (RuntimeException ignored) {
         }
 
@@ -359,9 +359,9 @@ class Step1SettlementAndWalletTest {
         String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                 ? harness.p1.getId().toString() : harness.p2.getId().toString();
         if (first.equals(harness.p2.getId().toString())) {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+            harness.act(tableId, harness.p2.getId(), "CALL", null, "c1");
         }
-        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.act(tableId, harness.p1.getId(), "ALL_IN", null, "a1");
         harness.tableService.leaveTable(tableId, harness.p1.getId());
 
         // Crash BEFORE showdown (p2 hasn't called yet)
@@ -394,9 +394,9 @@ class Step1SettlementAndWalletTest {
         String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                 ? harness.p1.getId().toString() : harness.p2.getId().toString();
         if (first.equals(harness.p2.getId().toString())) {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+            harness.act(tableId, harness.p2.getId(), "CALL", null, "c1");
         }
-        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.act(tableId, harness.p1.getId(), "ALL_IN", null, "a1");
         harness.tableService.leaveTable(tableId, harness.p1.getId());
         assertTrue(harness.tables.get(tableId).getPlayers().stream()
                 .filter(p -> harness.p1.getId().equals(p.getUserId())).findFirst().orElseThrow().isLeaveAfterHand());
@@ -435,14 +435,14 @@ class Step1SettlementAndWalletTest {
             String first = harness.tableService.getState(tableId, harness.p1.getId()).currentTurnSeat() == 0
                     ? harness.p1.getId().toString() : harness.bot.getId().toString();
             if (first.equals(harness.bot.getId().toString())) {
-                harness.tableService.applyAction(tableId, harness.bot.getId(), new GameActionRequest("CALL", null, null, "c1"));
+                harness.act(tableId, harness.bot.getId(), "CALL", null, "c1");
             }
-            harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+            harness.act(tableId, harness.p1.getId(), "ALL_IN", null, "a1");
             harness.tableService.leaveTable(tableId, harness.p1.getId());
 
             harness.armCrash(crashPoint);
             try {
-                harness.tableService.applyAction(tableId, harness.bot.getId(), new GameActionRequest("CALL", null, null, "c2"));
+                harness.act(tableId, harness.bot.getId(), "CALL", null, "c2");
             } catch (RuntimeException expected) {
                 // Simulated crash between persistence/settlement steps
             }
@@ -545,11 +545,11 @@ class Step1SettlementAndWalletTest {
             }
             String actorId = st.currentPlayer().getPlayerId();
             if (actorId.equals(harness.p2.getId().toString())) {
-                svc.applyAction(tableId, harness.p2.getId(), new GameActionRequest("ALL_IN", null, null, "p2a-" + step));
+                harness.act(svc, tableId, harness.p2.getId(), "ALL_IN", null, "p2a-" + step);
             } else if (st.getCurrentBet() < 700) {
-                svc.applyAction(tableId, UUID.fromString(actorId), new GameActionRequest("RAISE", 700, null, "r-" + step));
+                harness.act(svc, tableId, UUID.fromString(actorId), "RAISE", 700, "r-" + step);
             } else {
-                svc.applyAction(tableId, UUID.fromString(actorId), new GameActionRequest("CALL", null, null, "c-" + step));
+                harness.act(svc, tableId, UUID.fromString(actorId), "CALL", null, "c-" + step);
             }
         }
 
@@ -597,10 +597,10 @@ class Step1SettlementAndWalletTest {
         UUID firstId = UUID.fromString(first);
         UUID secondId = firstId.equals(harness.p1.getId()) ? harness.bot.getId() : harness.p1.getId();
 
-        harness.tableService.applyAction(tableId, firstId, new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.act(tableId, firstId, "ALL_IN", null, "a1");
         harness.armCrash(CrashPoint.BETWEEN_RAKE_AND_BOT_HOUSE);
         try {
-            harness.tableService.applyAction(tableId, secondId, new GameActionRequest("CALL", null, null, "c2"));
+            harness.act(tableId, secondId, "CALL", null, "c2");
         } catch (RuntimeException expected) {
             // Settlement failed mid-way without server restart
         }
@@ -647,8 +647,8 @@ class Step1SettlementAndWalletTest {
 
         // Seat 0 = button (p1), Seat 1 = SB (p2, 400), Seat 2 = BB (p3, 1000).
         // Preflop first to act is Seat 0 (p1): p1 calls 20, p2 goes ALL_IN for 400, then Seat 2 (p3) leaves!
-        svc.applyAction(tableId, harness.p1.getId(), new GameActionRequest("CALL", null, null, "p1-call"));
-        svc.applyAction(tableId, harness.p2.getId(), new GameActionRequest("ALL_IN", null, null, "p2-allin"));
+        harness.act(svc, tableId, harness.p1.getId(), "CALL", null, "p1-call");
+        harness.act(svc, tableId, harness.p2.getId(), "ALL_IN", null, "p2-allin");
         svc.leaveTable(tableId, harness.p3.getId());
 
         // p1 still faces an unmatched all-in (20 < 400), so board must NOT run out early
@@ -661,7 +661,7 @@ class Step1SettlementAndWalletTest {
         assertTrue(legal.allows(ActionType.FOLD));
 
         // Now p1 calls 400 -> showdown completes
-        svc.applyAction(tableId, harness.p1.getId(), new GameActionRequest("CALL", null, null, "p1-call-400"));
+        harness.act(svc, tableId, harness.p1.getId(), "CALL", null, "p1-call-400");
         assertEquals(GameStatus.NEXT_HAND, svc.engineSnapshot(tableId).state().getStatus());
     }
 
@@ -680,8 +680,8 @@ class Step1SettlementAndWalletTest {
         // Hand 1: 0=BTN, 1=SB, 2=BB -> complete hand 1 by folding to end
         while (harness.tableService.engineSnapshot(tableId).state().getStatus() != GameStatus.NEXT_HAND) {
             var st = harness.tableService.engineSnapshot(tableId).state();
-            harness.tableService.applyAction(tableId, UUID.fromString(st.currentPlayer().getPlayerId()),
-                    new GameActionRequest("FOLD", null, null, UUID.randomUUID().toString()));
+            harness.act(tableId, UUID.fromString(st.currentPlayer().getPlayerId()),
+                    "FOLD", null, UUID.randomUUID().toString());
         }
         assertEquals(2, harness.tables.get(tableId).getLastBigBlindSeat());
 
@@ -717,10 +717,10 @@ class Step1SettlementAndWalletTest {
         UUID firstId = UUID.fromString(first);
         UUID secondId = firstId.equals(harness.p1.getId()) ? harness.bot.getId() : harness.p1.getId();
 
-        harness.tableService.applyAction(tableId, firstId, new GameActionRequest("ALL_IN", null, null, "a1"));
+        harness.act(tableId, firstId, "ALL_IN", null, "a1");
         harness.armCrash(CrashPoint.BETWEEN_RAKE_AND_BOT_HOUSE);
         try {
-            harness.tableService.applyAction(tableId, secondId, new GameActionRequest("CALL", null, null, "c2"));
+            harness.act(tableId, secondId, "CALL", null, "c2");
         } catch (RuntimeException expected) {
         }
         org.junit.jupiter.api.Assertions.assertNotNull(harness.tables.get(tableId).getPendingSettlement());
@@ -753,6 +753,15 @@ class Step1SettlementAndWalletTest {
         final java.util.concurrent.atomic.AtomicBoolean failCashOut = new java.util.concurrent.atomic.AtomicBoolean(false);
         final java.util.concurrent.atomic.AtomicReference<CrashPoint> armedCrash = new java.util.concurrent.atomic.AtomicReference<>(null);
         final java.util.concurrent.atomic.AtomicBoolean sawCashOutInRun = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+        void act(UUID tableId, UUID playerId, String actionType, Integer amount, String turnId) {
+            act(tableService, tableId, playerId, actionType, amount, turnId);
+        }
+
+        void act(TableService svc, UUID tableId, UUID playerId, String actionType, Integer amount, String turnId) {
+            long ver = svc.engineSnapshot(tableId).state().getActionVersion();
+            svc.applyAction(tableId, playerId, new GameActionRequest(actionType, amount, null, turnId, ver));
+        }
         final User p1 = new User(UUID.randomUUID(), "alice_op", "alice@poker.local", "hash");
         final User p2 = new User(UUID.randomUUID(), "bob_op", "bob@poker.local", "hash");
         final User p3 = new User(UUID.randomUUID(), "carol_op", "carol@poker.local", "hash");

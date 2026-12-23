@@ -52,6 +52,7 @@ public class PokerTable extends BaseDocument {
     private int lastDealerSeat = -1;
     private int lastBigBlindSeat = -1;
     private java.util.Map<String, String> activeDevices = new java.util.HashMap<>();
+    private boolean botsDisabled;
 
     protected PokerTable() {
     }
@@ -267,6 +268,14 @@ public class PokerTable extends BaseDocument {
 
     public void setActiveDevices(java.util.Map<String, String> activeDevices) {
         this.activeDevices = activeDevices == null ? new java.util.HashMap<>() : activeDevices;
+    }
+
+    public boolean isBotsDisabled() {
+        return botsDisabled;
+    }
+
+    public void setBotsDisabled(boolean botsDisabled) {
+        this.botsDisabled = botsDisabled;
     }
 
     public static final class PendingHandSettlement {

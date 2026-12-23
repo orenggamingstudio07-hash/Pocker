@@ -123,13 +123,15 @@ class GameWsIntegrationTest extends AbstractMongoTest {
                 .orElseThrow();
         assertEquals(List.of("HIDDEN", "HIDDEN"), bOpp.holeCards());
 
-        sessionB.send("/app/game/" + tableId + "/action", new GameActionRequest("FOLD", null, null, null));
+        sessionB.send("/app/game/" + tableId + "/action",
+                new GameActionRequest("FOLD", null, null, null, startedB.state().actionVersion()));
         assertEquals("ERROR", take(fromB).type());
         WsMessage error = take(errorsB);
         assertEquals("ERROR", error.type());
         assertEquals("NOT_PLAYER_TURN", error.code());
 
-        sessionA.send("/app/game/" + tableId + "/action", new GameActionRequest("FOLD", null, null, "fold-1"));
+        sessionA.send("/app/game/" + tableId + "/action",
+                new GameActionRequest("FOLD", null, null, "fold-1", startedA.state().actionVersion()));
         WsMessage completedA = take(fromA);
         WsMessage completedB = take(fromB);
         assertEquals("HAND_COMPLETED", completedA.type());
@@ -140,7 +142,8 @@ class GameWsIntegrationTest extends AbstractMongoTest {
                 .orElseThrow();
         assertEquals(List.of("HIDDEN", "HIDDEN"), stillHidden.holeCards());
 
-        sessionA.send("/app/game/" + tableId + "/action", new GameActionRequest("FOLD", null, null, "fold-1"));
+        sessionA.send("/app/game/" + tableId + "/action",
+                new GameActionRequest("FOLD", null, null, "fold-1", completedA.state().actionVersion()));
         assertTrue(fromA.poll(400, TimeUnit.MILLISECONDS) == null);
 
         sessionA.disconnect();

@@ -203,6 +203,7 @@ public class TexasHoldemEngine {
         boolean wasCurrentTurn = state.getCurrentTurnSeat() == player.getSeat();
         player.fold();
         player.setConnected(false);
+        state.incrementActionVersion();
         state.addEvent("PLAYER_LEFT", player.getUsername() + " left the table and folded");
 
         if (turnManager.playersStillContending(state) <= 1) {
@@ -260,6 +261,7 @@ public class TexasHoldemEngine {
 
         state.setStatus(GameStatus.STARTING);
         state.setHandNumber(state.getHandNumber() + 1);
+        state.incrementActionVersion();
         state.clearHandResults();
         state.clearCommunityCards();
         discardPile.clear();
@@ -295,10 +297,12 @@ public class TexasHoldemEngine {
         Objects.requireNonNull(action, "action is required");
         if (state.isDiscardActive()) {
             applyDiscard(action);
+            state.incrementActionVersion();
             return;
         }
         if (state.isDrawActive()) {
             applyDraw(action);
+            state.incrementActionVersion();
             return;
         }
         if (!state.isBettingActive()) {
@@ -325,6 +329,7 @@ public class TexasHoldemEngine {
         actor.markActed();
         actor.setLastActionBet(state.getCurrentBet());
         actor.resetConsecutiveTimeouts();
+        state.incrementActionVersion();
         state.addEvent("PLAYER_ACTION", actor.getUsername() + " " + action.type().name().toLowerCase());
         afterAction();
     }

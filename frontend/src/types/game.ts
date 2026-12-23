@@ -70,6 +70,7 @@ export type TableState = {
     reason?: string | null
     nextHandAt?: string | null
   } | null
+  actionVersion?: number
 }
 
 export type GameActionRequest = {

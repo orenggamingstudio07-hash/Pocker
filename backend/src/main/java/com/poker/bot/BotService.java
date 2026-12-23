@@ -11,12 +11,14 @@ import com.poker.game.engine.LegalActions;
 import com.poker.game.engine.PlayerState;
 import com.poker.game.engine.TexasHoldemEngine;
 import com.poker.game.variants.Variants;
+import com.poker.operations.OperatorSessionRepository;
 import com.poker.repository.PokerTableRepository;
 import com.poker.repository.UserRepository;
 import com.poker.service.DealTiming;
 import com.poker.service.TableService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -74,6 +76,10 @@ public class BotService {
         }
 
         List<PokerTablePlayer> seated = new ArrayList<>(table.getPlayers());
+        if (table.isBotsDisabled() || hasOperatorHuman(seated)) {
+            removeBotsIfIdle(tableId, seated);
+            return;
+        }
         long humans = seated.stream().filter(player -> !isBot(player)).count();
         long bots = seated.stream().filter(BotService::isBot).count();
 
@@ -143,8 +149,10 @@ public class BotService {
                 state.getVariant(),
                 headsUp
         );
+        GameActionRequest versioned = new GameActionRequest(
+                action.action(), action.amount(), action.indices(), action.requestId(), state.getActionVersion());
         try {
-            tableService.applyAction(tableId, botId, action);
+            tableService.applyAction(tableId, botId, versioned);
         } catch (RuntimeException ex) {
             log.warn("Bot {} failed to act at {}: {}", actor.getUsername(), tableId, ex.getMessage());
             fallbackAct(tableId, botId, legal);
@@ -174,6 +182,21 @@ public class BotService {
         } catch (RuntimeException ignored) {
             // leave for next tick
         }
+    }
+
+    @Autowired(required = false)
+    private OperatorSessionRepository operatorSessions;
+
+    private boolean hasOperatorHuman(List<PokerTablePlayer> seated) {
+        if (operatorSessions == null || seated == null) {
+            return false;
+        }
+        for (PokerTablePlayer player : seated) {
+            if (!isBot(player) && operatorSessions.findByPlayerId(player.getUserId().toString()).isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void removeBotsIfIdle(UUID tableId, List<PokerTablePlayer> seated) {

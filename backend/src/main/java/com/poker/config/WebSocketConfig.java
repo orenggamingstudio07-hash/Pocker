@@ -1,14 +1,21 @@
 package com.poker.config;
 
+import com.poker.security.GeoComplianceService;
 import com.poker.websocket.JwtStompChannelInterceptor;
 import com.poker.websocket.GameSocketConnections;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.server.ServerHttpRequest;
+import org.springframework.http.server.ServerHttpResponse;
+import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
@@ -16,6 +23,9 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
+import org.springframework.web.socket.server.HandshakeInterceptor;
+
+import java.util.Map;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -24,17 +34,48 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final JwtStompChannelInterceptor jwtStompChannelInterceptor;
     private final String[] origins;
     private final GameSocketConnections connections;
+    private final GeoComplianceService geoComplianceService;
 
     public WebSocketConfig(JwtStompChannelInterceptor jwtStompChannelInterceptor, GameSocketConnections connections,
                            @Value("${POKER_ALLOWED_ORIGINS:}") String configured, Environment environment) {
+        this(jwtStompChannelInterceptor, connections, configured, environment, null);
+    }
+
+    @Autowired
+    public WebSocketConfig(JwtStompChannelInterceptor jwtStompChannelInterceptor, GameSocketConnections connections,
+                           @Value("${POKER_ALLOWED_ORIGINS:}") String configured, Environment environment,
+                           GeoComplianceService geoComplianceService) {
         this.jwtStompChannelInterceptor = jwtStompChannelInterceptor;
         this.origins = AllowedOrigins.resolve(configured, environment);
         this.connections = connections;
+        this.geoComplianceService = geoComplianceService;
     }
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws").setAllowedOriginPatterns(origins);
+        var endpoint = registry.addEndpoint("/ws").setAllowedOriginPatterns(origins);
+        if (geoComplianceService != null) {
+            endpoint.addInterceptors(new HandshakeInterceptor() {
+                @Override
+                public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,
+                                               WebSocketHandler wsHandler, Map<String, Object> attributes) {
+                    if (request instanceof ServletServerHttpRequest servletRequest) {
+                        try {
+                            geoComplianceService.checkRequest(servletRequest.getServletRequest());
+                        } catch (RuntimeException ex) {
+                            response.setStatusCode(HttpStatus.FORBIDDEN);
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+
+                @Override
+                public void afterHandshake(ServerHttpRequest request, ServerHttpResponse response,
+                                           WebSocketHandler wsHandler, Exception exception) {
+                }
+            });
+        }
     }
 
     @Override

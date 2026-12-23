@@ -15,7 +15,7 @@ public final class GameState {
                            List<PlayerState.Snapshot> players, List<Card> communityCards, int currentBet,
                            int minimumRaise, int lastRaiseAmount, BettingRound bettingRound, List<GameEvent> events,
                            List<Payout> payouts, List<ShowdownResult> showdown, List<SidePot> sidePots, String foldWinnerId,
-                           int rakeAmount, int studStreetBetsCount) {
+                           int rakeAmount, int studStreetBetsCount, long actionVersion) {
         public Snapshot {
             players = List.copyOf(players); communityCards = List.copyOf(communityCards); events = List.copyOf(events);
             payouts = List.copyOf(payouts); showdown = List.copyOf(showdown); sidePots = List.copyOf(sidePots);
@@ -25,7 +25,7 @@ public final class GameState {
         return new Snapshot(gameId, variant, tableConfig, status, handNumber, dealerSeat, smallBlindSeat, bigBlindSeat,
                 lastBigBlindSeat, currentTurnSeat, seats.values().stream().map(PlayerState::snapshot).toList(), communityCards,
                 currentBet, minimumRaise, lastRaiseAmount, bettingRound, events, payouts, showdown, sidePots,
-                foldWinnerId, rakeAmount, studStreetBetsCount);
+                foldWinnerId, rakeAmount, studStreetBetsCount, actionVersion);
     }
     void restoreFrom(Snapshot s) {
         if (!gameId.equals(s.gameId()) || !variant.equals(s.variant()) || !tableConfig.equals(s.tableConfig())) throw new IllegalArgumentException("Snapshot belongs to another game.");
@@ -37,6 +37,7 @@ public final class GameState {
         events.clear(); events.addAll(s.events()); payouts.clear(); payouts.addAll(s.payouts());
         showdown.clear(); showdown.addAll(s.showdown()); sidePots.clear(); sidePots.addAll(s.sidePots());
         foldWinnerId = s.foldWinnerId(); rakeAmount = s.rakeAmount(); studStreetBetsCount = s.studStreetBetsCount();
+        actionVersion = s.actionVersion();
     }
 
     public static GameState fromSnapshot(Snapshot s) {
@@ -68,6 +69,7 @@ public final class GameState {
     private String foldWinnerId;
     private int rakeAmount;
     private int studStreetBetsCount;
+    private long actionVersion;
 
     public GameState(TableConfig tableConfig) {
         this(UUID.randomUUID().toString(), TexasHoldemVariant.NAME, tableConfig);
@@ -327,5 +329,13 @@ public final class GameState {
 
     void setStudStreetBetsCount(int studStreetBetsCount) {
         this.studStreetBetsCount = studStreetBetsCount;
+    }
+
+    public long getActionVersion() {
+        return actionVersion;
+    }
+
+    public void incrementActionVersion() {
+        this.actionVersion++;
     }
 }

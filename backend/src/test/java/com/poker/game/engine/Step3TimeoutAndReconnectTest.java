@@ -129,9 +129,9 @@ class Step3TimeoutAndReconnectTest {
         assertTrue(snap.state().player(actorId.toString()).isDisconnectGraceUsedThisHand());
 
         // Calling on preflop advances to flop; same disconnected player must NOT get another +30s on flop
-        harness.tableService.applyAction(tableId, actorId, new GameActionRequest("CALL", null, null, "c1"));
+        act(harness.tableService, tableId, actorId, "CALL", "c1");
         UUID otherId = actorId.equals(harness.p1.getId()) ? harness.p2.getId() : harness.p1.getId();
-        harness.tableService.applyAction(tableId, otherId, new GameActionRequest("CHECK", null, null, "chk1"));
+        act(harness.tableService, tableId, otherId, "CHECK", "chk1");
         // On flop, if actorId acts first, disconnectGraceUsedThisHand is already true so no second +30s
         if (harness.tableService.engineSnapshot(tableId).state().currentPlayer().getPlayerId().equals(actorId.toString())) {
             Instant flopDeadline = harness.tableService.turnDeadline(tableId).orElseThrow();
@@ -266,7 +266,7 @@ class Step3TimeoutAndReconnectTest {
                 () -> harness.tableService.getState(tableId, harness.p1.getId(), "tab-2")).getCode());
         assertEquals("DEVICE_REPLACED", assertThrows(ApiException.class,
                 () -> harness.tableService.applyAction(tableId, harness.p1.getId(),
-                        new GameActionRequest("FOLD", null, null, "f-tab2"), "tab-2")).getCode());
+                        new GameActionRequest("FOLD", null, null, "f-tab2", 1L), "tab-2")).getCode());
 
         // Check B: User closes tab-1 and reopens tab-2 mid-hand, clicks "Play on this device" (claimDevice),
         // and immediately gets full state and can act
@@ -298,16 +298,14 @@ class Step3TimeoutAndReconnectTest {
         // Finish hand 1 and start hand 2
         while (harness.tableService.engineSnapshot(tableId).state().getStatus() != GameStatus.NEXT_HAND) {
             var st = harness.tableService.engineSnapshot(tableId).state();
-            harness.tableService.applyAction(tableId, UUID.fromString(st.currentPlayer().getPlayerId()),
-                    new GameActionRequest("FOLD", null, null, UUID.randomUUID().toString()));
+            act(harness.tableService, tableId, UUID.fromString(st.currentPlayer().getPlayerId()), "FOLD", UUID.randomUUID().toString());
         }
         assertTrue(harness.tableService.maybeStartNextHand(tableId));
 
         // Force timeout 2 on the same player in hand 2
         while (!harness.tableService.engineSnapshot(tableId).state().currentPlayer().getPlayerId().equals(timedOutUser.toString())) {
             var st = harness.tableService.engineSnapshot(tableId).state();
-            harness.tableService.applyAction(tableId, UUID.fromString(st.currentPlayer().getPlayerId()),
-                    new GameActionRequest("CALL", null, null, UUID.randomUUID().toString()));
+            act(harness.tableService, tableId, UUID.fromString(st.currentPlayer().getPlayerId()), "CALL", UUID.randomUUID().toString());
         }
         forceTurnExpired(harness.tableService, tableId);
         assertTrue(harness.tableService.enforceTurnTimeout(tableId));
@@ -342,13 +340,13 @@ class Step3TimeoutAndReconnectTest {
 
         String first = harness.tableService.engineSnapshot(tableId).state().currentPlayer().getPlayerId();
         if (first.equals(harness.p2.getId().toString())) {
-            harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c1"));
+            act(harness.tableService, tableId, harness.p2.getId(), "CALL", "c1");
         }
-        harness.tableService.applyAction(tableId, harness.p1.getId(), new GameActionRequest("ALL_IN", null, null, "a1"));
+        act(harness.tableService, tableId, harness.p1.getId(), "ALL_IN", "a1");
         harness.tableService.markConnected(tableId, harness.p1.getId(), false);
         assertFalse(harness.tableService.engineSnapshot(tableId).state().player(harness.p1.getId().toString()).isFolded());
 
-        harness.tableService.applyAction(tableId, harness.p2.getId(), new GameActionRequest("CALL", null, null, "c2"));
+        act(harness.tableService, tableId, harness.p2.getId(), "CALL", "c2");
         var done = harness.tableService.engineSnapshot(tableId).state();
         assertEquals(GameStatus.NEXT_HAND, done.getStatus());
         assertFalse(done.player(harness.p1.getId().toString()).isFolded());
@@ -361,6 +359,11 @@ class Step3TimeoutAndReconnectTest {
         assertEquals(2, afterRestart.getPlayers().size());
         assertFalse(afterRestart.player(harness.p1.getId().toString()).isFolded());
         assertFalse(afterRestart.player(harness.p2.getId().toString()).isFolded());
+    }
+
+    private static void act(TableService svc, UUID tableId, UUID userId, String action, String reqId) {
+        long version = svc.engineSnapshot(tableId).state().getActionVersion();
+        svc.applyAction(tableId, userId, new GameActionRequest(action, null, null, reqId, version));
     }
 
     private static void forceTurnExpired(TableService tableService, UUID tableId) {

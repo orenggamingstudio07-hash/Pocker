@@ -37,9 +37,11 @@ import com.poker.history.HandHistoryService;
 import com.poker.mapper.TableMapper;
 import com.poker.repository.PokerTableRepository;
 import com.poker.repository.UserRepository;
+import com.poker.wallet.BuyInLimitService;
 import com.poker.wallet.InsufficientBalanceException;
 import com.poker.wallet.StakeEscrowService;
 import com.poker.wallet.WalletService;
+import com.poker.operations.OperatorSessionRepository;
 import com.poker.websocket.TableUpdatedEvent;
 import com.poker.websocket.WsEventType;
 import org.slf4j.Logger;
@@ -91,6 +93,10 @@ public class TableService {
     private final HandHistoryService handHistoryService;
     private final WalletProperties walletProperties;
     private final InstanceProperties instanceProperties;
+    @Autowired(required = false)
+    private OperatorSessionRepository operatorSessions;
+    @Autowired(required = false)
+    private BuyInLimitService buyInLimitService;
     private final Map<UUID, TexasHoldemEngine> engines = new ConcurrentHashMap<>();
     private final Map<UUID, PokerTable> tableCache = new ConcurrentHashMap<>();
     private final Map<UUID, Long> ownedEpochs = new ConcurrentHashMap<>();
@@ -341,6 +347,9 @@ public class TableService {
         table.setOwnerToken(instanceProperties.getProcessToken());
         table.setOwnerEpoch(1L);
         table.setOwnerLeaseUntil(Instant.now().plusSeconds(instanceProperties.getOwnerLeaseSeconds()));
+        if (isOperatorUser(userId)) {
+            table.setBotsDisabled(true);
+        }
         return new PreparedTable(creator, pokerVariant, config, table);
     }
 
@@ -494,6 +503,12 @@ public class TableService {
             }
 
             boolean bot = BotService.isBot(user);
+            if (bot && (table.isBotsDisabled() || hasOperatorHuman(table))) {
+                throw new InvalidGameActionException("Bots are not allowed on real-money operator tables.");
+            }
+            if (!bot && isOperatorUser(userId)) {
+                table.setBotsDisabled(true);
+            }
             TexasHoldemEngine engine = engineFor(table);
             if (!bot) {
                 if (table.isPrivateRoom() && !authorizedByInviteCode) {
@@ -536,13 +551,25 @@ public class TableService {
 
             String escrowId = request != null ? request.prepaidEscrowId() : null;
             boolean reservedHere = !bot && (escrowId == null || escrowId.isBlank());
+            boolean reservedLimit = false;
             if (!bot) {
+                if (reservedHere && buyInLimitService != null) {
+                    buyInLimitService.reserveBuyIn(userId.toString(), table.getStartingChips());
+                    reservedLimit = true;
+                }
                 if (reservedHere) {
-                    escrowId = stakeEscrowService.reserveEntry(
-                            userId.toString(),
-                            table.getStartingChips(),
-                            "Table buy-in"
-                    );
+                    try {
+                        escrowId = stakeEscrowService.reserveEntry(
+                                userId.toString(),
+                                table.getStartingChips(),
+                                "Table buy-in"
+                        );
+                    } catch (RuntimeException ex) {
+                        if (reservedLimit) {
+                            buyInLimitService.releaseBuyIn(userId.toString(), table.getStartingChips());
+                        }
+                        throw ex;
+                    }
                 }
                 stakeEscrowService.assignToTable(escrowId, tableId.toString(), null);
                 seatEscrows.put(seatKey(tableId, userId), escrowId);
@@ -863,7 +890,12 @@ public class TableService {
                 continue;
             }
             String rebuyTranId = "REBUY_" + table.getId() + "_" + seated.getUserId() + "_" + engine.state().getHandNumber();
+            boolean reservedLimit = false;
             try {
+                if (buyInLimitService != null) {
+                    buyInLimitService.reserveBuyIn(seated.getUserId().toString(), buyIn);
+                    reservedLimit = true;
+                }
                 String escrowId = stakeEscrowService.reserveRebuy(
                         seated.getUserId().toString(),
                         buyIn,
@@ -875,15 +907,26 @@ public class TableService {
                 seated.setEscrowId(escrowId);
                 engine.rebuy(seated.getUserId().toString(), buyIn, live.getUsername() + " rebought for ₹" + buyIn);
             } catch (InsufficientBalanceException ex) {
+                if (reservedLimit) {
+                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                }
                 log.info("Player {} cannot rebuy at {}: {}", seated.getUsername(), table.getId(), ex.getMessage());
                 toRemove.add(seated);
             } catch (ApiException ex) {
-                if ("OPERATOR_SESSION_EXPIRED".equals(ex.getCode())) {
-                    log.info("Removing player {} from {} after expired session rebuy rejection", seated.getUsername(), table.getId());
+                if (reservedLimit) {
+                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                }
+                if ("OPERATOR_SESSION_EXPIRED".equals(ex.getCode()) || "BUY_IN_LIMIT_EXCEEDED".equals(ex.getCode())) {
+                    log.info("Removing player {} from {} after rebuy rejection ({})", seated.getUsername(), table.getId(), ex.getCode());
                     toRemove.add(seated);
                 } else {
                     throw ex;
                 }
+            } catch (RuntimeException ex) {
+                if (reservedLimit) {
+                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                }
+                throw ex;
             }
         }
         for (PokerTablePlayer seated : toRemove) {
@@ -1002,6 +1045,30 @@ public class TableService {
             log.info("Recovered {} orphan stake escrow(s)", refunded);
         }
         return refunded;
+    }
+
+    private boolean isOperatorUser(UUID userId) {
+        return operatorSessions != null && userId != null && operatorSessions.findByPlayerId(userId.toString()).isPresent();
+    }
+
+    private boolean hasOperatorHuman(PokerTable table) {
+        if (operatorSessions == null || table == null) {
+            return false;
+        }
+        for (PokerTablePlayer seated : table.getPlayers()) {
+            if (!BotService.isBot(seated) && isOperatorUser(seated.getUserId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void setOperatorSessionsForTest(OperatorSessionRepository operatorSessions) {
+        this.operatorSessions = operatorSessions;
+    }
+
+    public void setBuyInLimitServiceForTest(BuyInLimitService buyInLimitService) {
+        this.buyInLimitService = buyInLimitService;
     }
 
     private static String seatKey(UUID tableId, UUID userId) {
@@ -1235,6 +1302,10 @@ public class TableService {
                 }
             }
             TexasHoldemEngine engine = engineFor(table);
+            if (request.actionVersion() == null || request.actionVersion() != engine.state().getActionVersion()) {
+                throw new GameActionException("STALE_ACTION_VERSION",
+                        "Table state has changed; refresh and retry.");
+            }
             TexasHoldemEngine.Snapshot engineBefore = engine.snapshot();
             List<PokerTablePlayer> playersBefore = table.snapshotPlayers();
             TableStatus statusBefore = table.getStatus();
