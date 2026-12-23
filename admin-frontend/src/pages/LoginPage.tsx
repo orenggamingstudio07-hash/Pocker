@@ -62,7 +62,7 @@ export const LoginPage: React.FC = () => {
           >
             <Shield size={24} color="#000" />
           </div>
-          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>ROYAL RUMMY</h2>
+          <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>ROYAL POKER</h2>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
             Authoritative Provider Admin Console
           </p>

@@ -41,44 +41,40 @@ export const MainDashboardPage: React.FC = () => {
   const kpis = data?.kpis || {};
   const hasBackendToday = kpis.totalGamesToday !== undefined;
 
-  // Variant distribution for Today (IST midnight onwards)
   const variants = hasBackendToday
     ? (data?.variantDistribution || {})
     : {
-        POINTS_13: 0,
-        DEALS_RUMMY: 0,
-        POOL_101: 0,
-        POOL_201: 0,
-        RUMMY_21: 0,
+        TEXAS_HOLDEM: 0,
+        OMAHA: 0,
+        PINEAPPLE: 0,
+        FIVE_CARD_DRAW: 0,
+        RAZZ: 0,
       };
 
   const rawVariantsAllTime = data?.variantAllTime;
-  const hasBackendAllTime = rawVariantsAllTime && Object.values(rawVariantsAllTime).some((v: any) => Number(v) > 0);
-  const variantsAllTime = hasBackendAllTime
-    ? rawVariantsAllTime
-    : {
-        POINTS_13: 57,
-        DEALS_RUMMY: 7,
-        POOL_101: 13,
-        POOL_201: 1,
-        RUMMY_21: 6,
-      };
+  const variantsAllTime = rawVariantsAllTime || {
+    TEXAS_HOLDEM: 0,
+    OMAHA: 0,
+    PINEAPPLE: 0,
+    FIVE_CARD_DRAW: 0,
+    RAZZ: 0,
+  };
 
   const rawVariantWagersToday = data?.variantWagersToday;
   const variantWagers = rawVariantWagersToday || {
-    POINTS_13: 0,
-    DEALS_RUMMY: 0,
-    POOL_101: 0,
-    POOL_201: 0,
-    RUMMY_21: 0,
+    TEXAS_HOLDEM: 0,
+    OMAHA: 0,
+    PINEAPPLE: 0,
+    FIVE_CARD_DRAW: 0,
+    RAZZ: 0,
   };
 
   const totalVariantWagers =
-    (variantWagers.POINTS_13 || 0) +
-    (variantWagers.DEALS_RUMMY || 0) +
-    (variantWagers.POOL_101 || 0) +
-    (variantWagers.POOL_201 || 0) +
-    (variantWagers.RUMMY_21 || 0);
+    (variantWagers.TEXAS_HOLDEM || 0) +
+    (variantWagers.OMAHA || 0) +
+    (variantWagers.PINEAPPLE || 0) +
+    (variantWagers.FIVE_CARD_DRAW || 0) +
+    (variantWagers.RAZZ || 0);
 
   const totalGamesToday = hasBackendToday ? (kpis.totalGamesToday ?? 0) : 0;
   const displayTotalWagersToday = hasBackendToday
@@ -238,29 +234,29 @@ export const MainDashboardPage: React.FC = () => {
               <span className="badge badge-emerald">TEXAS_HOLDEM</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              {(variantsAllTime.TEXAS_HOLDEM ?? variantsAllTime.POINTS_13 ?? 0)}{' '}
+              {variantsAllTime.TEXAS_HOLDEM ?? 0}{' '}
               <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Hands (Total)</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-emerald)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today: <strong>{variants.TEXAS_HOLDEM ?? variants.POINTS_13 ?? 0}</strong> Hands</span>
+              <span>Today: <strong>{variants.TEXAS_HOLDEM ?? 0}</strong> Hands</span>
               <span>Dashboard →</span>
             </div>
           </div>
         </Link>
 
-        {/* Variant 2: Omaha (PLO) */}
+        {/* Variant 2: No-Limit Omaha */}
         <Link to="/variants/omaha" style={{ textDecoration: 'none' }}>
           <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-cyan)', cursor: 'pointer' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>Pot-Limit Omaha</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>No-Limit Omaha</span>
               <span className="badge badge-cyan">OMAHA</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              {(variantsAllTime.OMAHA ?? variantsAllTime.DEALS_RUMMY ?? 0)}{' '}
+              {variantsAllTime.OMAHA ?? 0}{' '}
               <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Hands (Total)</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-cyan)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today: <strong>{variants.OMAHA ?? variants.DEALS_RUMMY ?? 0}</strong> Hands</span>
+              <span>Today: <strong>{variants.OMAHA ?? 0}</strong> Hands</span>
               <span>Dashboard →</span>
             </div>
           </div>
@@ -274,29 +270,47 @@ export const MainDashboardPage: React.FC = () => {
               <span className="badge badge-amber">PINEAPPLE</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              {(variantsAllTime.PINEAPPLE ?? ((variantsAllTime.POOL_101 ?? 0) + (variantsAllTime.POOL_201 ?? 0)))}{' '}
+              {variantsAllTime.PINEAPPLE ?? 0}{' '}
               <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Hands (Total)</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-amber)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today: <strong>{variants.PINEAPPLE ?? ((variants.POOL_101 ?? 0) + (variants.POOL_201 ?? 0))}</strong> Hands</span>
+              <span>Today: <strong>{variants.PINEAPPLE ?? 0}</strong> Hands</span>
               <span>Dashboard →</span>
             </div>
           </div>
         </Link>
 
-        {/* Variant 4: 5-Card Draw & Razz */}
+        {/* Variant 4: 5-Card Draw */}
         <Link to="/variants/draw-razz" style={{ textDecoration: 'none' }}>
           <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-violet)', cursor: 'pointer' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>5-Card Draw & Razz</span>
-              <span className="badge badge-violet">DRAW / RAZZ</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>5-Card Draw</span>
+              <span className="badge badge-violet">FIVE_CARD_DRAW</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              {(variantsAllTime.FIVE_CARD_DRAW ?? variantsAllTime.RUMMY_21 ?? 0)}{' '}
+              {variantsAllTime.FIVE_CARD_DRAW ?? 0}{' '}
               <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Hands (Total)</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-violet)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today: <strong>{variants.FIVE_CARD_DRAW ?? variants.RUMMY_21 ?? 0}</strong> Hands</span>
+              <span>Today: <strong>{variants.FIVE_CARD_DRAW ?? 0}</strong> Hands</span>
+              <span>Dashboard →</span>
+            </div>
+          </div>
+        </Link>
+
+        {/* Variant 5: 7-Card Stud Razz */}
+        <Link to="/variants/draw-razz" style={{ textDecoration: 'none' }}>
+          <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-rose)', cursor: 'pointer' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>7-Card Stud Razz</span>
+              <span className="badge badge-rose">RAZZ</span>
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
+              {variantsAllTime.RAZZ ?? 0}{' '}
+              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Hands (Total)</span>
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--accent-rose)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
+              <span>Today: <strong>{variants.RAZZ ?? 0}</strong> Hands</span>
               <span>Dashboard →</span>
             </div>
           </div>
@@ -379,27 +393,27 @@ export const MainDashboardPage: React.FC = () => {
               <span className="badge badge-emerald">TEXAS_HOLDEM</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              ₹{(variantWagers.TEXAS_HOLDEM ?? variantWagers.POINTS_13 ?? 0).toLocaleString('en-IN')} <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Pot Wagers</span>
+              ₹{(variantWagers.TEXAS_HOLDEM ?? 0).toLocaleString('en-IN')} <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Buy-ins</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-emerald)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today Hands: <strong>{variants.TEXAS_HOLDEM ?? variants.POINTS_13 ?? 0}</strong></span>
+              <span>Today Hands: <strong>{variants.TEXAS_HOLDEM ?? 0}</strong></span>
               <span>Dashboard →</span>
             </div>
           </div>
         </Link>
 
-        {/* Variant 2: Omaha (PLO) Wagers */}
+        {/* Variant 2: No-Limit Omaha Wagers */}
         <Link to="/variants/omaha" style={{ textDecoration: 'none' }}>
           <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-cyan)', cursor: 'pointer' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>Pot-Limit Omaha</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>No-Limit Omaha</span>
               <span className="badge badge-cyan">OMAHA</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              ₹{(variantWagers.OMAHA ?? variantWagers.DEALS_RUMMY ?? 0).toLocaleString('en-IN')} <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Pot Wagers</span>
+              ₹{(variantWagers.OMAHA ?? 0).toLocaleString('en-IN')} <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Buy-ins</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-cyan)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today Hands: <strong>{variants.OMAHA ?? variants.DEALS_RUMMY ?? 0}</strong></span>
+              <span>Today Hands: <strong>{variants.OMAHA ?? 0}</strong></span>
               <span>Dashboard →</span>
             </div>
           </div>
@@ -413,29 +427,47 @@ export const MainDashboardPage: React.FC = () => {
               <span className="badge badge-amber">PINEAPPLE</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              ₹{(variantWagers.PINEAPPLE ?? ((variantWagers.POOL_101 ?? 0) + (variantWagers.POOL_201 ?? 0))).toLocaleString('en-IN')}{' '}
-              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Pot Wagers</span>
+              ₹{(variantWagers.PINEAPPLE ?? 0).toLocaleString('en-IN')}{' '}
+              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Buy-ins</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-amber)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today Hands: <strong>{variants.PINEAPPLE ?? ((variants.POOL_101 ?? 0) + (variants.POOL_201 ?? 0))}</strong></span>
+              <span>Today Hands: <strong>{variants.PINEAPPLE ?? 0}</strong></span>
               <span>Dashboard →</span>
             </div>
           </div>
         </Link>
 
-        {/* Variant 4: 5-Card Draw & Razz Wagers */}
+        {/* Variant 4: 5-Card Draw Wagers */}
         <Link to="/variants/draw-razz" style={{ textDecoration: 'none' }}>
           <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-violet)', cursor: 'pointer' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>5-Card Draw & Razz</span>
-              <span className="badge badge-violet">DRAW / RAZZ</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>5-Card Draw</span>
+              <span className="badge badge-violet">FIVE_CARD_DRAW</span>
             </div>
             <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
-              ₹{(variantWagers.FIVE_CARD_DRAW ?? variantWagers.RUMMY_21 ?? 0).toLocaleString('en-IN')}{' '}
-              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Pot Wagers</span>
+              ₹{(variantWagers.FIVE_CARD_DRAW ?? 0).toLocaleString('en-IN')}{' '}
+              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Buy-ins</span>
             </div>
             <div style={{ fontSize: '11px', color: 'var(--accent-violet)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
-              <span>Today Hands: <strong>{variants.FIVE_CARD_DRAW ?? variants.RUMMY_21 ?? 0}</strong></span>
+              <span>Today Hands: <strong>{variants.FIVE_CARD_DRAW ?? 0}</strong></span>
+              <span>Dashboard →</span>
+            </div>
+          </div>
+        </Link>
+
+        {/* Variant 5: 7-Card Stud Razz Wagers */}
+        <Link to="/variants/draw-razz" style={{ textDecoration: 'none' }}>
+          <div className="kpi-card" style={{ borderLeft: '3px solid var(--accent-rose)', cursor: 'pointer' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#fff' }}>7-Card Stud Razz</span>
+              <span className="badge badge-rose">RAZZ</span>
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 700, marginTop: '8px', color: '#fff' }} className="font-mono">
+              ₹{(variantWagers.RAZZ ?? 0).toLocaleString('en-IN')}{' '}
+              <span style={{ fontSize: '12px', color: 'var(--text-dim)', fontWeight: 400 }}>Today's Buy-ins</span>
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--accent-rose)', marginTop: '6px', display: 'flex', justifyContent: 'space-between' }}>
+              <span>Today Hands: <strong>{variants.RAZZ ?? 0}</strong></span>
               <span>Dashboard →</span>
             </div>
           </div>

@@ -35,6 +35,14 @@ import { displaySeatName } from '@/utils/seats'
 import '@/styles/history.css'
 
 type HistoryViewTab = 'HANDS' | 'WALLET'
+type WalletTxFilter = 'ALL' | 'ADDED' | 'CUT' | 'REFUND'
+
+const WALLET_FILTERS: Array<{ id: WalletTxFilter; label: string }> = [
+  { id: 'ALL', label: 'All Transactions' },
+  { id: 'ADDED', label: 'Money Added (+)' },
+  { id: 'CUT', label: 'Money Cut (-)' },
+  { id: 'REFUND', label: 'Refunds' },
+]
 
 const RESULT_FILTERS: Array<{ id: HandHistoryResultFilter; label: string }> = [
   { id: 'ALL', label: 'All Hands' },
@@ -56,7 +64,46 @@ const TX_LABELS: Record<string, string> = {
 }
 
 function isWalletCredit(type: string): boolean {
-  return type.includes('WIN') || type.includes('REFUND') || type === 'TABLE_CASH_OUT' || type === 'DEPOSIT'
+  return (
+    type.includes('WIN') ||
+    type.includes('REFUND') ||
+    type === 'TABLE_CASH_OUT' ||
+    type === 'DEPOSIT' ||
+    type === 'PROMOTIONAL_CREDIT' ||
+    type.includes('BONUS')
+  )
+}
+
+function walletDirection(tx: WalletTransaction): 'ADDED' | 'CUT' | 'SETTLED' {
+  const amt = Math.abs(Number(tx.amount ?? 0))
+  if (amt === 0) return 'SETTLED'
+  if (Number(tx.balanceAfter) > Number(tx.balanceBefore)) return 'ADDED'
+  if (Number(tx.balanceAfter) < Number(tx.balanceBefore)) return 'CUT'
+  return isWalletCredit(tx.transactionType) ? 'ADDED' : 'CUT'
+}
+
+function linkedTableTransactions(tableId: string | undefined, allTxs: WalletTransaction[]): WalletTransaction[] {
+  if (!tableId || allTxs.length === 0) return []
+  const linkedRoundIds = new Set<string>()
+  for (const tx of allTxs) {
+    const metaTable = tx.metadata?.tableId
+    if (
+      metaTable === tableId ||
+      tx.gameId === tableId ||
+      tx.idempotencyKey?.includes(tableId)
+    ) {
+      if (tx.gameId) linkedRoundIds.add(tx.gameId)
+      if (tx.metadata?.roundId) linkedRoundIds.add(tx.metadata.roundId)
+    }
+  }
+  return allTxs.filter((tx) => {
+    if (tx.metadata?.tableId === tableId || tx.gameId === tableId || tx.idempotencyKey?.includes(tableId)) {
+      return true
+    }
+    if (tx.gameId && linkedRoundIds.has(tx.gameId)) return true
+    if (tx.metadata?.roundId && linkedRoundIds.has(tx.metadata.roundId)) return true
+    return false
+  })
 }
 
 function formatSignedChips(amount: number): string {
@@ -106,6 +153,7 @@ function formatDateTime(iso: string | undefined): string {
     month: 'short',
     hour: 'numeric',
     minute: '2-digit',
+    second: '2-digit',
   })
 }
 
@@ -244,6 +292,7 @@ export function HistoryPage() {
   const viewerName = launch?.username ?? user?.username ?? 'You'
 
   const [tab, setTab] = useState<HistoryViewTab>('HANDS')
+  const [walletFilter, setWalletFilter] = useState<WalletTxFilter>('ALL')
   const [resultFilter, setResultFilter] = useState<HandHistoryResultFilter>('ALL')
   const [page, setPage] = useState(0)
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -299,10 +348,8 @@ export function HistoryPage() {
   }, [loadHands])
 
   useEffect(() => {
-    if (tab === 'WALLET') {
-      void loadWallet()
-    }
-  }, [tab, loadWallet])
+    void loadWallet()
+  }, [loadWallet])
 
   const selectVariant = (next: string) => {
     if (lockedVariant) return
@@ -326,6 +373,32 @@ export function HistoryPage() {
 
   const titleVariant = activeVariant === 'ALL' ? 'All Poker Games' : variantTitle(activeVariant)
   const summary = historyData?.summary
+  const walletCurrency = transactions[0]?.currency || launch?.currency || 'INR'
+  const walletLang = launch?.lang ?? 'en-IN'
+  const fmtMoney = (amount: number) => formatWalletAmount(amount, { currency: walletCurrency, lang: walletLang })
+
+  const walletStats = transactions.reduce(
+    (acc, tx) => {
+      const dir = walletDirection(tx)
+      const amt = Math.abs(Number(tx.amount ?? 0))
+      if (dir === 'ADDED') {
+        acc.totalAdded += amt
+        acc.addedCount += 1
+      } else if (dir === 'CUT') {
+        acc.totalCut += amt
+        acc.cutCount += 1
+      }
+      return acc
+    },
+    { totalAdded: 0, addedCount: 0, totalCut: 0, cutCount: 0 },
+  )
+  const netWalletFlow = walletStats.totalAdded - walletStats.totalCut
+  const latestWalletTx = transactions[0]
+  const filteredTransactions = transactions.filter((tx) => {
+    if (walletFilter === 'ALL') return true
+    if (walletFilter === 'REFUND') return tx.transactionType.includes('REFUND')
+    return walletDirection(tx) === walletFilter
+  })
 
   return (
     <div className="history-page">
@@ -432,7 +505,7 @@ export function HistoryPage() {
             </button>
           </div>
 
-          {tab === 'HANDS' && (
+          {tab === 'HANDS' ? (
             <div className="history-filter-group" aria-label="Filter by result">
               {RESULT_FILTERS.map((f) => (
                 <button
@@ -451,11 +524,62 @@ export function HistoryPage() {
                 </button>
               ))}
             </div>
+          ) : (
+            <div className="history-filter-group" aria-label="Filter wallet transactions">
+              {WALLET_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`history-pill${walletFilter === f.id ? ' is-active' : ''}`}
+                  aria-pressed={walletFilter === f.id}
+                  onClick={() => {
+                    soundEngine.play('click')
+                    setWalletFilter(f.id)
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
           )}
         </div>
 
         {tab === 'HANDS' && (
           <>
+            {transactions.length > 0 && (
+              <section className="history-wallet-strip" aria-label="Money added and cut summary">
+                <div className="history-wallet-strip__metrics">
+                  <span className="history-wallet-metric">
+                    <small>Total Money Added</small>
+                    <strong className="is-positive">+{fmtMoney(walletStats.totalAdded)}</strong>
+                  </span>
+                  <span className="history-wallet-metric">
+                    <small>Total Money Cut</small>
+                    <strong className="is-negative">-{fmtMoney(walletStats.totalCut)}</strong>
+                  </span>
+                  <span className="history-wallet-metric">
+                    <small>Current Balance</small>
+                    <strong>{fmtMoney(Number(latestWalletTx?.balanceAfter ?? 0))}</strong>
+                  </span>
+                  <span className="history-wallet-metric">
+                    <small>Last Updated</small>
+                    <strong>{formatDateTime(latestWalletTx?.createdAt)}</strong>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="history-nav-btn"
+                  onClick={() => {
+                    soundEngine.play('click')
+                    setTab('WALLET')
+                  }}
+                >
+                  <Coins size={14} />
+                  <span>Full Money Ledger ({transactions.length})</span>
+                </button>
+              </section>
+            )}
+
             {summary && (
               <section className="history-summary-grid" aria-label="Hand statistics">
                 <div className="history-stat-card">
@@ -598,13 +722,17 @@ export function HistoryPage() {
                         </div>
                       </button>
 
-                      {isOpen && (
+                      {isOpen && (() => {
+                        const myBet = Math.max(0, item.wonAmount - item.netChips)
+                        const tableTxs = linkedTableTransactions(safeTableId, transactions)
+                        return (
                         <div className="history-card-details">
                           <div className="history-participants-title" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span>
                               Table Breakdown · Total Pot 🪙{formatChipCount(item.potAmount)}
-                              {' · '}Bet 🪙{formatChipCount(Math.max(0, item.wonAmount - item.netChips))}
+                              {' · '}Bet / Put In 🪙{formatChipCount(myBet)}
                               {' · '}Win 🪙{formatChipCount(item.wonAmount)}
+                              {' · '}Net {formatSignedChips(item.netChips)}
                               {typeof item.rakeAmount === 'number' && item.rakeAmount > 0 ? ` · Rake 🪙${formatChipCount(item.rakeAmount)}` : ''}
                             </span>
                           </div>
@@ -613,6 +741,50 @@ export function HistoryPage() {
                             {resolvedRoundId && <CopyIdChip label="Round ID" value={resolvedRoundId} />}
                             {item.id && <CopyIdChip label="Hand ID" value={item.id} />}
                           </div>
+
+                          <div className="history-table-ledger" aria-label="Wallet activity for this table">
+                            <div className="history-table-ledger__head">
+                              <span>Money Added / Cut for this Table</span>
+                              <button
+                                type="button"
+                                className="history-copy-btn"
+                                onClick={() => {
+                                  soundEngine.play('click')
+                                  setTab('WALLET')
+                                }}
+                              >
+                                Open Full Ledger
+                              </button>
+                            </div>
+                            {tableTxs.length === 0 ? (
+                              <div className="history-table-ledger__empty">
+                                No linked buy-in or cash-out record found for this table yet (cash-out records appear after leaving the table).
+                              </div>
+                            ) : (
+                              tableTxs.map((tx) => {
+                                const dir = walletDirection(tx)
+                                const amt = Math.abs(Number(tx.amount ?? 0))
+                                return (
+                                  <div key={tx.id || tx.idempotencyKey} className="history-table-ledger__row">
+                                    <div className="history-table-ledger__info">
+                                      <span className={`history-badge ${dir === 'ADDED' ? 'history-badge--won' : dir === 'CUT' ? 'history-badge--lost' : 'history-badge--folded'}`}>
+                                        {dir === 'ADDED' ? 'Added' : dir === 'CUT' ? 'Cut' : 'Settled'}
+                                      </span>
+                                      <strong>{TX_LABELS[tx.transactionType] ?? tx.transactionType}</strong>
+                                      <span className="history-participant-rank">
+                                        {formatDateTime(tx.createdAt)} · Balance {fmtMoney(Number(tx.balanceBefore ?? 0))} → {fmtMoney(Number(tx.balanceAfter ?? 0))}
+                                      </span>
+                                    </div>
+                                    <span className={`history-net ${dir === 'ADDED' ? 'is-positive' : dir === 'CUT' ? 'is-negative' : 'is-neutral'}`} style={{ fontSize: 13 }}>
+                                      {dir === 'ADDED' ? '+' : dir === 'CUT' ? '-' : ''}
+                                      {fmtMoney(amt)}
+                                    </span>
+                                  </div>
+                                )
+                              })
+                            )}
+                          </div>
+
                           {item.participants.map((p) => {
                             const pBet = Math.max(0, p.wonAmount - p.netChips)
                             return (
@@ -637,7 +809,8 @@ export function HistoryPage() {
                             )
                           })}
                         </div>
-                      )}
+                        )
+                      })()}
                     </article>
                   )
                 })}
@@ -672,6 +845,38 @@ export function HistoryPage() {
 
         {tab === 'WALLET' && (
           <>
+            {transactions.length > 0 && (
+              <section className="history-summary-grid" aria-label="Wallet money flow summary">
+                <div className="history-stat-card">
+                  <span className="history-stat-label">Total Added (+)</span>
+                  <span className="history-stat-value is-positive">+{fmtMoney(walletStats.totalAdded)}</span>
+                  <span className="history-stat-sub">
+                    {walletStats.addedCount} credit {walletStats.addedCount === 1 ? 'entry' : 'entries'} (cash-outs, refunds, add cash)
+                  </span>
+                </div>
+                <div className="history-stat-card">
+                  <span className="history-stat-label">Total Cut (-)</span>
+                  <span className="history-stat-value is-negative">-{fmtMoney(walletStats.totalCut)}</span>
+                  <span className="history-stat-sub">
+                    {walletStats.cutCount} debit {walletStats.cutCount === 1 ? 'entry' : 'entries'} (buy-ins, rebuys)
+                  </span>
+                </div>
+                <div className="history-stat-card">
+                  <span className="history-stat-label">Net Money Flow</span>
+                  <span className={`history-stat-value ${chipToneClass(netWalletFlow)}`}>
+                    {netWalletFlow > 0 ? '+' : netWalletFlow < 0 ? '-' : ''}
+                    {fmtMoney(Math.abs(netWalletFlow))}
+                  </span>
+                  <span className="history-stat-sub">Total added minus total cut</span>
+                </div>
+                <div className="history-stat-card">
+                  <span className="history-stat-label">Balance After Latest</span>
+                  <span className="history-stat-value">{fmtMoney(Number(latestWalletTx?.balanceAfter ?? 0))}</span>
+                  <span className="history-stat-sub">At {formatDateTime(latestWalletTx?.createdAt)}</span>
+                </div>
+              </section>
+            )}
+
             {walletError && (
               <div className="history-error-box" role="alert">
                 <p style={{ margin: 0 }}>{walletError}</p>
@@ -687,49 +892,55 @@ export function HistoryPage() {
               </div>
             )}
 
-            {!walletError && !walletLoading && transactions.length === 0 && (
+            {!walletError && !walletLoading && filteredTransactions.length === 0 && (
               <div className="history-empty">
                 <HistoryIcon size={28} color="#fbbf24" />
-                <strong style={{ fontSize: 16 }}>No buy-ins or cash-outs yet</strong>
+                <strong style={{ fontSize: 16 }}>
+                  {transactions.length === 0 ? 'No buy-ins or cash-outs yet' : 'No matching transactions in this filter'}
+                </strong>
                 <span style={{ color: '#94a3b8', fontSize: 13 }}>
-                  Your table buy-ins, rebuys, and cash-outs will appear here automatically.
+                  Your table buy-ins, rebuys, refunds, and cash-outs will appear here automatically.
                 </span>
               </div>
             )}
 
-            {transactions.length > 0 && (
+            {filteredTransactions.length > 0 && (
               <div className="history-list" aria-label="Wallet transactions">
-                {transactions.map((tx) => {
-                  const credit = isWalletCredit(tx.transactionType)
+                {filteredTransactions.map((tx) => {
+                  const dir = walletDirection(tx)
+                  const amt = Math.abs(Number(tx.amount ?? 0))
+                  const tableIdFromTx = tx.metadata?.tableId
                   return (
                     <article key={tx.id || tx.idempotencyKey} className="history-card">
                       <div className="history-card-main" style={{ cursor: 'default' }}>
                         <div className="history-card-left">
-                          <div className="history-title-line">
-                            {TX_LABELS[tx.transactionType] ?? tx.transactionType}
+                          <div className="history-card-meta">
+                            <span className={`history-badge ${dir === 'ADDED' ? 'history-badge--won' : dir === 'CUT' ? 'history-badge--lost' : 'history-badge--folded'}`}>
+                              {dir === 'ADDED' ? 'Money Added' : dir === 'CUT' ? 'Money Cut' : 'Settled (0)'}
+                            </span>
+                            <span className="history-title-line">
+                              {TX_LABELS[tx.transactionType] ?? tx.transactionType}
+                            </span>
                           </div>
                           <div className="history-sub-line">
-                            {tx.description || 'Table transaction'} · Balance after:{' '}
-                            {formatWalletAmount(Number(tx.balanceAfter ?? 0), {
-                              currency: tx.currency || launch?.currency || 'INR',
-                              lang: launch?.lang ?? 'en-IN',
-                            })}
+                            {tx.description || 'Table transaction'} ·{' '}
+                            <strong>
+                              Before: {fmtMoney(Number(tx.balanceBefore ?? 0))} → After: {fmtMoney(Number(tx.balanceAfter ?? 0))}
+                            </strong>
                           </div>
-                          {(tx.gameId || tx.idempotencyKey || tx.id) && (
+                          {(tableIdFromTx || tx.gameId || tx.idempotencyKey || tx.id) && (
                             <div className="history-id-row">
-                              {tx.gameId && <CopyIdChip label="Table/Round ID" value={tx.gameId} />}
+                              {tableIdFromTx && <CopyIdChip label="Table ID" value={tableIdFromTx} />}
+                              {tx.gameId && tx.gameId !== tableIdFromTx && <CopyIdChip label="Round ID" value={tx.gameId} />}
                               {tx.idempotencyKey && <CopyIdChip label="Tx ID" value={tx.idempotencyKey} />}
                               {tx.id && tx.id !== tx.idempotencyKey && <CopyIdChip label="Record ID" value={tx.id} />}
                             </div>
                           )}
                         </div>
                         <div className="history-card-right">
-                          <span className={`history-net ${credit ? 'is-positive' : 'is-negative'}`}>
-                            {credit ? '+' : '-'}
-                            {formatWalletAmount(Math.abs(Number(tx.amount)), {
-                              currency: tx.currency || launch?.currency || 'INR',
-                              lang: launch?.lang ?? 'en-IN',
-                            })}
+                          <span className={`history-net ${dir === 'ADDED' ? 'is-positive' : dir === 'CUT' ? 'is-negative' : 'is-neutral'}`}>
+                            {dir === 'ADDED' ? '+' : dir === 'CUT' ? '-' : ''}
+                            {fmtMoney(amt)}
                           </span>
                           <span className="history-time">{formatDateTime(tx.createdAt)}</span>
                         </div>

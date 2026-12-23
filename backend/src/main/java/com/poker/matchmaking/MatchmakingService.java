@@ -245,6 +245,7 @@ public class MatchmakingService {
                         && t.bigBlind() == ticket.config.bigBlind
                         && t.maxPlayers() == ticket.config.maxPlayers)
                 .filter(t -> t.status().equalsIgnoreCase("WAITING") && t.playerCount() < t.maxPlayers())
+                .filter(t -> tableService.canQuickJoinWaitingTable(t.id()))
                 .findFirst();
 
         if (openTable.isPresent()) {

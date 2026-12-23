@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
-import { Game, GameResult, GameEvent, PokerTable } from '../models/GameModels';
+import { Game, GameResult, GameEvent, PlayerHandHistory } from '../models/GameModels';
+import { isBotIdentity } from '../utils/pokerAnalytics';
 
 export async function getGameReplay(req: Request, res: Response): Promise<void> {
   try {
@@ -12,7 +13,119 @@ export async function getGameReplay(req: Request, res: Response): Promise<void> 
 
     const cleanId = String(gameId).trim();
 
-    // 1. First, search standard 'games' collection
+    // 0. Check canonical Poker hand history first ("<tableId>:<handNumber>", roundId, or _id)
+    const colonParts = cleanId.split(':');
+    const historyFilter: any =
+      colonParts.length === 2 && /^\d+$/.test(colonParts[1])
+        ? { $or: [{ _id: cleanId }, { roundId: cleanId }, { tableId: colonParts[0], handNumber: Number(colonParts[1]) }] }
+        : { $or: [{ _id: cleanId }, { roundId: cleanId }] };
+
+    const handDoc: any = await PlayerHandHistory.findOne(historyFilter).lean();
+    if (handDoc) {
+      const canonicalGameId = `${handDoc.tableId}:${handDoc.handNumber}`;
+      const parts: any[] = Array.isArray(handDoc.participants) ? handDoc.participants : [];
+      const winnerPart = parts.find((p) => p.outcome === 'WON' || p.outcome === 'SPLIT');
+      const finishedAt = handDoc.finishedAt ? new Date(handDoc.finishedAt) : new Date();
+      let seq = 1;
+      const handEvents: any[] = [
+        {
+          sequence: seq++,
+          eventType: 'HAND_STARTED',
+          playerId: 'SYSTEM',
+          payloadJson: JSON.stringify({
+            tableId: handDoc.tableId,
+            tableName: handDoc.tableName,
+            variant: handDoc.variant,
+            handNumber: handDoc.handNumber,
+            smallBlind: handDoc.smallBlind,
+            bigBlind: handDoc.bigBlind,
+            playerCount: parts.length,
+          }),
+          timestamp: new Date(finishedAt.getTime() - 4000),
+        },
+        ...(Array.isArray(handDoc.communityCards) && handDoc.communityCards.length > 0
+          ? [{
+              sequence: seq++,
+              eventType: 'COMMUNITY_CARDS',
+              playerId: 'DEALER',
+              payloadJson: JSON.stringify({
+                communityCards: handDoc.communityCards,
+              }),
+              timestamp: new Date(finishedAt.getTime() - 2500),
+            }]
+          : []),
+        ...parts.map((p, idx) => ({
+          sequence: seq++,
+          eventType: p.outcome === 'FOLDED' ? 'PLAYER_FOLDED' : 'PLAYER_SHOWDOWN',
+          playerId: p.username || p.playerId,
+          payloadJson: JSON.stringify({
+            playerId: p.playerId,
+            outcome: p.outcome,
+            wonAmount: p.wonAmount,
+            netChips: p.netChips,
+            handDescription: p.handDescription,
+            holeCards: p.holeCards || [],
+          }),
+          timestamp: new Date(finishedAt.getTime() - 1500 + idx * 100),
+        })),
+        {
+          sequence: seq++,
+          eventType: 'HAND_SETTLED',
+          playerId: winnerPart?.username || (handDoc.winnerNames?.[0] || 'SYSTEM'),
+          payloadJson: JSON.stringify({
+            potAmount: handDoc.potAmount,
+            rakeAmount: handDoc.rakeAmount,
+            winnerNames: handDoc.winnerNames || [],
+            winningHand: handDoc.handDescription || '',
+          }),
+          timestamp: finishedAt,
+        },
+      ];
+
+      res.json({
+        success: true,
+        game: {
+          _id: canonicalGameId,
+          gameId: canonicalGameId,
+          tableId: handDoc.tableId,
+          name: handDoc.tableName || `${handDoc.variant} Table`,
+          rulesetId: handDoc.variant || 'TEXAS_HOLDEM',
+          status: 'COMPLETED',
+          startedAt: new Date(finishedAt.getTime() - 4000),
+          finishedAt,
+          pot: Number(handDoc.potAmount || 0),
+          potSize: Number(handDoc.potAmount || 0),
+          rake: Number(handDoc.rakeAmount || 0),
+          smallBlind: Number(handDoc.smallBlind || 10),
+          bigBlind: Number(handDoc.bigBlind || 20),
+          winnerPlayerId: winnerPart?.username || (handDoc.winnerNames?.[0] || 'N/A'),
+          winningHand: handDoc.handDescription || '',
+          durationSeconds: 0,
+          players: parts.map((p, idx) => ({
+            playerId: p.playerId,
+            displayName: p.username || p.playerId,
+            seatIndex: idx,
+            isBot: isBotIdentity(p.playerId, p.username),
+          })),
+        },
+        results: parts.map((p) => ({
+          gameId: canonicalGameId,
+          tableId: handDoc.tableId,
+          playerId: p.playerId,
+          displayName: p.username || p.playerId,
+          finalScore: Number(p.wonAmount || 0),
+          netChips: Number(p.netChips || 0),
+          won: p.outcome === 'WON' || p.outcome === 'SPLIT',
+          status: p.outcome,
+          handCards: p.holeCards || [],
+        })),
+        eventsCount: handEvents.length,
+        events: handEvents,
+      });
+      return;
+    }
+
+    // 1. Search standard 'games' collection
     let [game, results, events]: [any, any[], any[]] = await Promise.all([
       Game.findOne({ $or: [{ gameId: cleanId }, { tableId: cleanId }, { _id: cleanId }] }).lean(),
       GameResult.find({ $or: [{ gameId: cleanId }, { tableId: cleanId }] }).lean(),

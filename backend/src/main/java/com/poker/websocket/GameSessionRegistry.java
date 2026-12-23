@@ -16,7 +16,11 @@ public class GameSessionRegistry {
     private final Map<String, String> activeSessionByUserTable = new ConcurrentHashMap<>();
 
     public synchronized String subscribe(String sessionId, UUID userId, UUID tableId) {
-        var binding = new SessionBinding(userId, tableId);
+        return subscribe(sessionId, userId, tableId, null);
+    }
+
+    public synchronized String subscribe(String sessionId, UUID userId, UUID tableId, String deviceId) {
+        var binding = new SessionBinding(userId, tableId, deviceId);
         if (binding.equals(sessions.get(sessionId))) {
             activeSessionByUserTable.put(key(userId, tableId), sessionId);
             return null;
@@ -33,6 +37,14 @@ public class GameSessionRegistry {
         subscribersByTable.computeIfAbsent(tableId, id -> ConcurrentHashMap.newKeySet()).add(userId);
         seatsByUserTable.merge(k, 1, Integer::sum);
         return previousSession;
+    }
+
+    public String activeDeviceId(String sessionId, UUID userId, UUID tableId) {
+        if (!isActiveSession(sessionId, userId, tableId)) {
+            return null;
+        }
+        SessionBinding binding = sessions.get(sessionId);
+        return binding == null ? null : binding.deviceId();
     }
 
     public boolean isActiveSession(String sessionId, UUID userId, UUID tableId) {
@@ -87,6 +99,9 @@ public class GameSessionRegistry {
         return userId + ":" + tableId;
     }
 
-    public record SessionBinding(UUID userId, UUID tableId) {
+    public record SessionBinding(UUID userId, UUID tableId, String deviceId) {
+        public SessionBinding(UUID userId, UUID tableId) {
+            this(userId, tableId, null);
+        }
     }
 }

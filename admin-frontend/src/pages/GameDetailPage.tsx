@@ -63,7 +63,7 @@ export const GameDetailPage: React.FC = () => {
     return (
       <div style={{ color: 'var(--text-muted)', padding: '36px', textAlign: 'center' }}>
         <div style={{ fontSize: '15px', color: '#fff', marginBottom: '8px' }}>Loading complete match details...</div>
-        <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Reconstructing player hands, settlement ledger & wild jokers</div>
+        <div style={{ fontSize: '12px', color: 'var(--text-dim)' }}>Loading player hole cards, board, and settlement ledger</div>
       </div>
     );
   }
@@ -163,31 +163,48 @@ export const GameDetailPage: React.FC = () => {
 
       {/* 2. TOP METRICS OVERVIEW (COMPACT TILES) */}
       <div className="grid-kpis" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', marginBottom: '14px' }}>
-        {/* CUT WILD JOKER CARD */}
+        {/* BOARD / CUT JOKER CARD */}
         <div className="kpi-card" style={{ borderTop: '2.5px solid var(--accent-gold)', padding: '9px 12px' }}>
           <div className="kpi-card-header" style={{ marginBottom: '4px' }}>
             <span className="kpi-card-title" style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '10.5px' }}>
               <Sparkles size={13} color="var(--accent-gold)" />
-              {activeDeal ? `Deal ${activeDeal.dealNumber} Cut Joker` : 'Cut Wild Joker'}
+              {activeCutJoker ? (activeDeal ? `Deal ${activeDeal.dealNumber} Cut Joker` : 'Cut Wild Joker') : 'Board Cards & Winning Hand'}
             </span>
-            <span className="badge badge-amber" style={{ fontSize: '8px', padding: '1px 5px' }}>WILD JOKER</span>
+            <span className="badge badge-amber" style={{ fontSize: '8px', padding: '1px 5px' }}>
+              {activeCutJoker ? 'WILD JOKER' : 'SHOWDOWN'}
+            </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            {activeCutJoker ? (
+          {activeCutJoker ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <PlayingCard card={activeCutJoker} isCutJoker={true} size="sm" />
-            ) : (
-              <span style={{ color: 'var(--text-dim)', fontSize: '11px' }}>None</span>
-            )}
-            <div>
-              <div style={{ fontSize: '12px', color: '#fff', fontWeight: 600 }}>
-                {activeCutJoker?.rankName} of {activeCutJoker?.suit}
-              </div>
-              <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                All {activeCutJoker?.rank}s are Wild Jokers
+              <div>
+                <div style={{ fontSize: '12px', color: '#fff', fontWeight: 600 }}>
+                  {activeCutJoker?.rankName} of {activeCutJoker?.suit}
+                </div>
+                <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '1px' }}>
+                  All {activeCutJoker?.rank}s are Wild Jokers
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div>
+              {Array.isArray(summary.communityCards) && summary.communityCards.length > 0 ? (
+                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                  {summary.communityCards.map((card: CardData, idx: number) => (
+                    <PlayingCard key={idx} card={card} size="sm" />
+                  ))}
+                </div>
+              ) : (
+                <div style={{ color: 'var(--text-dim)', fontSize: '11px', marginBottom: '2px' }}>
+                  No community cards dealt
+                </div>
+              )}
+              <div style={{ fontSize: '11px', color: '#fff', fontWeight: 600 }}>
+                {summary.winningHand || '—'}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* PLATFORM NET P&L CARD */}
@@ -243,10 +260,12 @@ export const GameDetailPage: React.FC = () => {
 
           <div>
             <div style={{ fontSize: '9.5px', color: 'var(--text-dim)', textTransform: 'uppercase' }}>
-              {activeDeal ? `Deal ${activeDeal.dealNumber} Winner` : 'Tournament Winner'}
+              {activeDeal ? `Deal ${activeDeal.dealNumber} Winner` : 'Hand Winner(s)'}
             </div>
             <div className="font-mono" style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--accent-gold)' }}>
-              {activeWinnerId || 'N/A'}
+              {Array.isArray(summary.winnerNames) && summary.winnerNames.length > 0
+                ? summary.winnerNames.join(', ')
+                : (activeWinnerId || 'N/A')}
             </div>
           </div>
 
@@ -344,7 +363,7 @@ export const GameDetailPage: React.FC = () => {
             {activeDeal ? `Deal ${activeDeal.dealNumber} Hand Breakdown & Cards UI` : 'Players Hand Breakdown & Cards UI'}
           </h2>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            ({activePlayers.length} players · {activeDeal ? `Deal ${activeDeal.dealNumber} Scores & Cards` : 'Final match penalties & net outcomes'})
+            ({activePlayers.length} players · {activeDeal ? `Deal ${activeDeal.dealNumber} Scores & Cards` : `Pot ₹${summary.pot ?? 0} · Blinds ${summary.smallBlind ?? 10}/${summary.bigBlind ?? 20}`})
           </span>
         </div>
       </div>
@@ -439,18 +458,20 @@ export const GameDetailPage: React.FC = () => {
                   </span>
                 </div>
 
-                {/* Right Info: Penalty Score & Outcome */}
+                {/* Right Info: Payout / Net Outcome */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-dim)', textTransform: 'uppercase' }}>Penalty:</span>
+                    <span style={{ fontSize: '10px', color: 'var(--text-dim)', textTransform: 'uppercase' }}>
+                      {deals.length > 0 ? 'Penalty:' : 'Won:'}
+                    </span>
                     <strong
                       className="font-mono"
                       style={{
                         fontSize: '13px',
-                        color: isWinner ? 'var(--accent-emerald)' : 'var(--accent-amber)',
+                        color: isWinner ? 'var(--accent-emerald)' : 'var(--text-muted)',
                       }}
                     >
-                      {p.finalScore} pts
+                      {deals.length > 0 ? `${p.finalScore} pts` : `₹${p.finalScore ?? 0}`}
                     </strong>
                   </div>
 
@@ -537,7 +558,7 @@ export const GameDetailPage: React.FC = () => {
                   ))
                 ) : (
                   <div style={{ color: 'var(--text-dim)', fontSize: '11px', padding: '4px 0' }}>
-                    No meld cards recorded for this player
+                    {p.handDescription || (p.status === 'FOLDED' ? 'Folded — hole cards mucked' : 'No cards revealed')}
                   </div>
                 )}
 

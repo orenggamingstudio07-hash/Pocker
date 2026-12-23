@@ -18,6 +18,8 @@ export async function getVariantMetrics(req: Request, res: Response): Promise<vo
       filterRegex = /OMAHA/i;
     } else if (vId.includes('PINEAPPLE')) {
       filterRegex = /PINEAPPLE/i;
+    } else if (vId === 'DRAW_RAZZ') {
+      filterRegex = /DRAW|FIVE_CARD|RAZZ/i;
     } else if (vId.includes('DRAW') || vId.includes('FIVE_CARD')) {
       filterRegex = /DRAW|FIVE_CARD/i;
     } else if (vId.includes('RAZZ')) {

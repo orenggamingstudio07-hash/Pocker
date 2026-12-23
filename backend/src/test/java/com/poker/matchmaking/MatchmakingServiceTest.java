@@ -113,6 +113,33 @@ class MatchmakingServiceTest {
         verify(tables).startTable(tableId, player1);
     }
 
+    @Test
+    void skipsStaleBotOnlyTableAndCreatesFreshTable() {
+        TableService tables = mock(TableService.class);
+        StakeEscrowService escrows = mock(StakeEscrowService.class);
+        UUID playerId = UUID.randomUUID();
+        UUID staleId = UUID.randomUUID();
+        UUID freshId = UUID.randomUUID();
+        when(tables.seatedTableId(playerId)).thenReturn(Optional.empty());
+        when(tables.listTables()).thenReturn(List.of(new com.poker.dto.TableSummaryResponse(
+                staleId, "Old Match", "TEXAS_HOLDEM", 10, 20, 6, 5, "WAITING", false, null
+        )));
+        when(tables.canQuickJoinWaitingTable(staleId)).thenReturn(false);
+        when(escrows.reserveEntry(anyString(), anyLong(), anyString())).thenReturn("STAKE_fresh");
+        when(tables.createTable(eq(playerId), any())).thenReturn(new TableDetailResponse(
+                freshId, "TEXAS HOLDEM Quick Match", "TEXAS_HOLDEM", 10, 20, 1000, 6,
+                "WAITING", playerId, Instant.now(), List.of(), null, false
+        ));
+
+        MatchmakingService service = new MatchmakingService(tables, escrows, 0, 30_000);
+        var queued = service.enqueue(playerId, request());
+        var matched = service.get(queued.ticketId(), playerId);
+
+        assertEquals("MATCHED", matched.status());
+        assertEquals(freshId, matched.matchedTableId());
+        verify(tables).joinTable(eq(freshId), eq(playerId), any());
+    }
+
     private static MatchmakingRequest request() {
         return new MatchmakingRequest("TEXAS_HOLDEM", 10, 20, 6, 1000, true);
     }

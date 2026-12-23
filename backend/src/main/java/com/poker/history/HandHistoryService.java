@@ -162,10 +162,14 @@ public class HandHistoryService {
                 continue;
             }
             int won = payoutByPlayer.getOrDefault(playerId, 0);
+            ShowdownResult shown = showdownByPlayer.get(playerId);
+            if (shown == null && won == 0 && !player.isFolded() && player.getHoleCards().isEmpty()) {
+                // Seated player waited out this hand (sitting out / waiting for big blind) and was never dealt cards.
+                continue;
+            }
             String outcome = won > 0 ? (splitPot ? "SPLIT" : "WON") : (player.isFolded() ? "FOLDED" : "LOST");
             int startStack = safeStartStacks.getOrDefault(playerId, player.getChipStack());
             int netChips = player.getChipStack() - startStack;
-            ShowdownResult shown = showdownByPlayer.get(playerId);
             String yourDesc = shown != null
                     ? shown.evaluation().getDescription()
                     : (won > 0 ? "Won by fold" : (player.isFolded() ? "Folded" : null));

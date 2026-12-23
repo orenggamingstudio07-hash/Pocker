@@ -26,7 +26,15 @@ export type WalletTransaction = {
   currency: string
   description: string
   createdAt: string
-  metadata?: { operatorStatus?: string }
+  metadata?: {
+    operatorStatus?: string
+    tableId?: string
+    roundId?: string
+    chips?: number
+    amount?: number
+    reason?: string
+    source?: string
+  }
 }
 
 export async function fetchWalletBalance(): Promise<WalletBalance> {

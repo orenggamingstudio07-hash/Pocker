@@ -36,6 +36,10 @@ public class TurnManager {
         return nextSeat(state, fromSeat, PlayerState::canAct);
     }
 
+    public int nextInHandCanActSeat(GameState state, int fromSeat) {
+        return nextSeat(state, fromSeat, PlayerState::canActInHand);
+    }
+
     public int nextInHandSeat(GameState state, int fromSeat) {
         return nextSeat(state, fromSeat, player -> !player.isFolded() && player.isInHand());
     }
@@ -61,16 +65,16 @@ public class TurnManager {
         int inHand = (int) state.getPlayers().stream().filter(PlayerState::isInHand).count();
         if (inHand == 2) {
             PlayerState small = state.playerAt(state.getSmallBlindSeat());
-            if (small != null && small.canAct()) {
+            if (small != null && small.canActInHand()) {
                 return small.getSeat();
             }
-            return nextCanActSeat(state, state.getSmallBlindSeat());
+            return nextInHandCanActSeat(state, state.getSmallBlindSeat());
         }
-        return nextCanActSeat(state, state.getBigBlindSeat());
+        return nextInHandCanActSeat(state, state.getBigBlindSeat());
     }
 
     public int firstToActPostFlop(GameState state) {
-        int first = nextCanActSeat(state, state.getDealerSeat());
+        int first = nextInHandCanActSeat(state, state.getDealerSeat());
         if (first >= 0) {
             return first;
         }

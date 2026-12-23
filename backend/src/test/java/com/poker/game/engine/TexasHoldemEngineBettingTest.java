@@ -123,4 +123,20 @@ class TexasHoldemEngineBettingTest {
         assertFalse(alice.allows(ActionType.RAISE));
         assertFalse(alice.allows(ActionType.ALL_IN));
     }
+
+    @Test
+    void bigBlindOptionPreflopOffersRaiseInsteadOfBet() {
+        TexasHoldemEngine engine = EngineHands.threePlayers();
+        engine.startHand();
+        engine.apply(PlayerAction.call("a")); // button calls 20
+        engine.apply(PlayerAction.call("b")); // SB calls 20
+        assertEquals("c", EngineHands.currentId(engine)); // BB option
+        LegalActions bbLegal = engine.legalActions("c");
+        assertTrue(bbLegal.allows(ActionType.CHECK));
+        assertTrue(bbLegal.allows(ActionType.RAISE));
+        assertFalse(bbLegal.allows(ActionType.BET));
+        assertEquals(40, bbLegal.minBetOrRaiseTo());
+        engine.apply(PlayerAction.raise("c", 40));
+        assertEquals(40, engine.state().getCurrentBet());
+    }
 }

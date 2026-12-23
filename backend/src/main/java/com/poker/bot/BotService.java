@@ -89,6 +89,7 @@ public class BotService {
             return;
         }
         if (humans == 0) {
+            removeBotsIfIdle(tableId, seated);
             return;
         }
 
@@ -172,12 +173,13 @@ public class BotService {
 
     private void fallbackAct(UUID tableId, UUID botId, LegalActions legal) {
         try {
+            long version = tableService.engineSnapshot(tableId).state().getActionVersion();
             if (legal.allows(com.poker.game.engine.ActionType.CHECK)) {
-                tableService.applyAction(tableId, botId, new GameActionRequest("CHECK", null, null, "bot-fallback"));
+                tableService.applyAction(tableId, botId, new GameActionRequest("CHECK", null, null, "bot-fallback", version));
             } else if (legal.allows(com.poker.game.engine.ActionType.FOLD)) {
-                tableService.applyAction(tableId, botId, new GameActionRequest("FOLD", null, null, "bot-fallback"));
+                tableService.applyAction(tableId, botId, new GameActionRequest("FOLD", null, null, "bot-fallback", version));
             } else if (legal.allows(com.poker.game.engine.ActionType.CALL)) {
-                tableService.applyAction(tableId, botId, new GameActionRequest("CALL", null, null, "bot-fallback"));
+                tableService.applyAction(tableId, botId, new GameActionRequest("CALL", null, null, "bot-fallback", version));
             }
         } catch (RuntimeException ignored) {
             // leave for next tick

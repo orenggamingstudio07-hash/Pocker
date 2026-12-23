@@ -122,7 +122,8 @@ describe('HistoryPage', () => {
     vi.mocked(walletApi.fetchWalletTransactions).mockResolvedValue([
       {
         id: 'tx-1',
-        idempotencyKey: 'k-1',
+        idempotencyKey: 'CASHOUT_t1_s1',
+        gameId: 'STAKE_1',
         transactionType: 'TABLE_CASH_OUT',
         amount: 1380,
         balanceBefore: 1120,
@@ -130,6 +131,20 @@ describe('HistoryPage', () => {
         currency: 'INR',
         description: 'Table cash-out',
         createdAt: '2026-11-27T12:05:00Z',
+        metadata: { tableId: 't1', roundId: 'STAKE_1' },
+      },
+      {
+        id: 'tx-0',
+        idempotencyKey: 'STAKE_1',
+        gameId: 'STAKE_1',
+        transactionType: 'GAME_ENTRY_STAKE',
+        amount: 1000,
+        balanceBefore: 2120,
+        balanceAfter: 1120,
+        currency: 'INR',
+        description: 'Table buy-in',
+        createdAt: '2026-11-27T11:55:00Z',
+        metadata: { tableId: 't1', roundId: 'STAKE_1' },
       },
     ])
   })
@@ -145,9 +160,10 @@ describe('HistoryPage', () => {
     expect(screen.getByText('+🪙420')).toBeInTheDocument()
     expect(screen.getAllByText('+🪙380').length).toBeGreaterThanOrEqual(2)
 
-    // Expand hand details cleanly and verify copy buttons for IDs
+    // Expand hand details cleanly and verify copy buttons for IDs + per-table money flow
     await user.click(screen.getByRole('button', { name: /omaha night table/i }))
     expect(screen.getByText(/table breakdown/i)).toBeInTheDocument()
+    expect(screen.getByText(/money added \/ cut for this table/i)).toBeInTheDocument()
     expect(screen.getByText('Rohan')).toBeInTheDocument()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
@@ -162,11 +178,17 @@ describe('HistoryPage', () => {
       )
     })
 
-    // Switch to Wallet Buy-ins & Cash-outs tab and verify Tx ID copy
+    // Switch to Wallet Buy-ins & Cash-outs tab and verify Money Added/Cut, Before -> After, and Tx ID copy
     await user.click(screen.getByRole('tab', { name: /buy-ins & cash-outs/i }))
     expect(await screen.findByText('Table cash-out')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /copy tx id k-1/i }))
-    expect(writeText).toHaveBeenCalledWith('k-1')
+    expect(screen.getByText('Table buy-in')).toBeInTheDocument()
+    expect(screen.getByText(/before:.*1,120.*after:.*2,500/i)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /money cut \(-\)/i }))
+    expect(screen.queryByText('Table cash-out')).not.toBeInTheDocument()
+    expect(screen.getByText('Table buy-in')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /all transactions/i }))
+    await user.click(screen.getByRole('button', { name: /copy tx id casHout_t1_s1/i }))
+    expect(writeText).toHaveBeenCalledWith('CASHOUT_t1_s1')
   })
 
   it.each(['TEXAS_HOLDEM', 'OMAHA', 'PINEAPPLE', 'FIVE_CARD_DRAW', 'RAZZ'])(

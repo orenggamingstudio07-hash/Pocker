@@ -56,7 +56,7 @@ export const PineappleDashboardPage: React.FC = () => {
             </h1>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            3-card Pineapple / Crazy Pineapple telemetry, discard timing & pot rake analytics
+            3-card Pineapple (1 pre-flop discard) telemetry & pot rake analytics
           </p>
         </div>
 
@@ -112,7 +112,7 @@ export const PineappleDashboardPage: React.FC = () => {
         <div className="kpi-card" style={{ borderTop: '2px solid var(--accent-amber)' }}>
           <div className="kpi-card-header">
             <span className="kpi-card-title">Rake Retained (INR)</span>
-            <span className="badge badge-gold">5% Pot Rake</span>
+            <span className="badge badge-gold">Pot Rake</span>
           </div>
           <div className="kpi-card-value font-mono text-gold">
             ₹{(financials.totalProfit ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

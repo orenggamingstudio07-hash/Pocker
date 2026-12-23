@@ -5,6 +5,7 @@ import { VariantProfitSection } from '../../components/variant/VariantProfitSect
 
 export const DrawRazzDashboardPage: React.FC = () => {
   const [data, setData] = useState<any>(null);
+  const [selectedVariant, setSelectedVariant] = useState<'DRAW_RAZZ' | 'FIVE_CARD_DRAW' | 'RAZZ'>('DRAW_RAZZ');
   const [matchType, setMatchType] = useState<'ALL' | 'REAL_VS_REAL' | 'REAL_VS_BOT'>('ALL');
   const [playerCount, setPlayerCount] = useState<'ALL' | '2' | '6'>('ALL');
 
@@ -15,7 +16,7 @@ export const DrawRazzDashboardPage: React.FC = () => {
       if (playerCount !== 'ALL') params.append('playerCount', playerCount);
       const queryStr = params.toString() ? `?${params.toString()}` : '';
 
-      const res = await api.get(`/variants/FIVE_CARD_DRAW/metrics${queryStr}`);
+      const res = await api.get(`/variants/${selectedVariant}/metrics${queryStr}`);
       if (res.data?.success) {
         setData(res.data);
       }
@@ -28,7 +29,7 @@ export const DrawRazzDashboardPage: React.FC = () => {
     fetchMetrics();
     const interval = setInterval(fetchMetrics, 7000);
     return () => clearInterval(interval);
-  }, [matchType, playerCount]);
+  }, [selectedVariant, matchType, playerCount]);
 
   const metrics = data?.metrics || {};
   const financials = data?.financials || {
@@ -60,10 +61,35 @@ export const DrawRazzDashboardPage: React.FC = () => {
           </p>
         </div>
 
-        <button onClick={fetchMetrics} className="btn" style={{ fontSize: '11.5px', padding: '5px 10px' }}>
-          <RefreshCw size={13} />
-          <span>Refresh</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '4px', background: 'var(--bg-input)', padding: '3px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
+            {([
+              { id: 'DRAW_RAZZ', label: 'All Draw & Razz' },
+              { id: 'FIVE_CARD_DRAW', label: '5-Card Draw' },
+              { id: 'RAZZ', label: '7-Card Stud Razz' },
+            ] as const).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSelectedVariant(item.id)}
+                className="btn"
+                style={{
+                  fontSize: '11px',
+                  padding: '4px 10px',
+                  border: 'none',
+                  background: selectedVariant === item.id ? 'rgba(139, 92, 246, 0.25)' : 'transparent',
+                  color: selectedVariant === item.id ? '#c4b5fd' : 'var(--text-dim)',
+                }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <button onClick={fetchMetrics} className="btn" style={{ fontSize: '11.5px', padding: '5px 10px' }}>
+            <RefreshCw size={13} />
+            <span>Refresh</span>
+          </button>
+        </div>
       </div>
 
       {/* Operational KPI Cards */}
@@ -112,7 +138,7 @@ export const DrawRazzDashboardPage: React.FC = () => {
         <div className="kpi-card" style={{ borderTop: '2px solid var(--accent-violet)' }}>
           <div className="kpi-card-header">
             <span className="kpi-card-title">Rake Retained (INR)</span>
-            <span className="badge badge-gold">5% Pot Rake</span>
+            <span className="badge badge-gold">Pot Rake</span>
           </div>
           <div className="kpi-card-value font-mono text-gold">
             ₹{(financials.totalProfit ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

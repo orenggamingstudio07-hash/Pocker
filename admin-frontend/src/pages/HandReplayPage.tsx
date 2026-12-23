@@ -80,7 +80,7 @@ export const HandReplayPage: React.FC = () => {
             </h1>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            Step-by-step game event auditing, draw/discard timeline & meld verification
+            Step-by-step chronological hand auditing, board cards & settlement verification
           </p>
         </div>
 
@@ -132,7 +132,7 @@ export const HandReplayPage: React.FC = () => {
               </div>
               <div>
                 <span style={{ color: 'var(--text-dim)', textTransform: 'uppercase', fontSize: '10.5px' }}>Variant</span>
-                <div><span className="badge badge-emerald">{game?.rulesetId || 'POINTS_13'}</span></div>
+                <div><span className="badge badge-emerald">{game?.rulesetId || 'TEXAS_HOLDEM'}</span></div>
               </div>
               <div>
                 <span style={{ color: 'var(--text-dim)', textTransform: 'uppercase', fontSize: '10.5px' }}>Winner</span>

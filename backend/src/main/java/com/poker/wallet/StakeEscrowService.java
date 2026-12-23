@@ -157,6 +157,7 @@ public class StakeEscrowService {
                 doc.setGameId(gameId);
                 doc.setUpdatedAt(now);
                 repository.save(doc);
+                wallet.attachTableId(escrowId, tableId);
             }
         });
     }
@@ -240,6 +241,12 @@ public class StakeEscrowService {
         String roundId = escrow.getRoundId() != null && !escrow.getRoundId().isBlank()
                 ? escrow.getRoundId()
                 : (escrow.getGameId() != null && !escrow.getGameId().isBlank() ? escrow.getGameId() : escrowId);
+        java.util.Map<String, Object> meta = new java.util.LinkedHashMap<>();
+        meta.put("escrowId", escrowId);
+        meta.put("roundId", roundId);
+        if (escrow.getTableId() != null && !escrow.getTableId().isBlank()) {
+            meta.put("tableId", escrow.getTableId());
+        }
         try {
             wallet.credit(
                     escrow.getPlayerId(),
@@ -248,7 +255,7 @@ public class StakeEscrowService {
                     refundKey,
                     roundId,
                     reason != null ? reason : "Entry returned",
-                    Map.of("escrowId", escrowId, "roundId", roundId)
+                    meta
             );
             Instant now = Instant.now();
             repository.findById(escrowId).ifPresent(doc -> {

@@ -71,4 +71,11 @@ describe('gameStore', () => {
     expect(useGameStore.getState().state).toBeNull()
     expect(useGameStore.getState().connectionStatus).toBe('idle')
   })
+
+  it('setGameState(null) clears state without throwing', () => {
+    useGameStore.getState().setGameState(table())
+    useGameStore.getState().setGameState(null)
+    expect(useGameStore.getState().state).toBeNull()
+    expect(useGameStore.getState().lastError).toBeNull()
+  })
 })

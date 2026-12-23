@@ -65,10 +65,11 @@ export const LiveTablesPage: React.FC = () => {
               style={{ background: 'transparent', border: 'none', color: '#fff', fontSize: '12px', outline: 'none' }}
             >
               <option value="ALL" style={{ background: '#121824' }}>All Variants</option>
-              <option value="POINTS" style={{ background: '#121824' }}>Points Rummy</option>
-              <option value="DEALS" style={{ background: '#121824' }}>Deals Rummy</option>
-              <option value="POOL" style={{ background: '#121824' }}>Pool Rummy</option>
-              <option value="21" style={{ background: '#121824' }}>21-Card Rummy</option>
+              <option value="TEXAS_HOLDEM" style={{ background: '#121824' }}>Texas Hold'em</option>
+              <option value="OMAHA" style={{ background: '#121824' }}>No-Limit Omaha</option>
+              <option value="PINEAPPLE" style={{ background: '#121824' }}>Pineapple Poker</option>
+              <option value="FIVE_CARD_DRAW" style={{ background: '#121824' }}>5-Card Draw</option>
+              <option value="RAZZ" style={{ background: '#121824' }}>7-Card Stud Razz</option>
             </select>
           </div>
 
@@ -95,7 +96,7 @@ export const LiveTablesPage: React.FC = () => {
                 <th>Status</th>
                 <th>Started</th>
                 <th>Seated Players</th>
-                <th>Cut Wild Card</th>
+                <th>Blinds / Pot</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -116,7 +117,7 @@ export const LiveTablesPage: React.FC = () => {
                       <span className="badge badge-emerald">{t.rulesetId}</span>
                     </td>
                     <td>
-                      <span className={`badge ${t.status === 'SHOWDOWN' ? 'badge-amber' : 'badge-emerald'}`}>
+                      <span className={`badge ${t.status === 'WAITING' ? 'badge-amber' : t.status === 'SHOWDOWN' ? 'badge-cyan' : 'badge-emerald'}`}>
                         {t.status}
                       </span>
                     </td>
@@ -129,7 +130,7 @@ export const LiveTablesPage: React.FC = () => {
                       </span>
                     </td>
                     <td className="font-mono" style={{ color: 'var(--accent-gold)' }}>
-                      {t.cutJoker || 'N/A'}
+                      {t.smallBlind ?? 10}/{t.bigBlind ?? 20} · ₹{t.pot ?? 0}
                     </td>
                     <td style={{ display: 'flex', gap: '6px' }}>
                       <Link

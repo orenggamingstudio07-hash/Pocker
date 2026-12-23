@@ -9,6 +9,8 @@ type HeroHandProps = {
   folded: boolean
   /** The join countdown sits where the empty-hand hint would be. */
   waitingForPlayers?: boolean
+  /** Override copy shown when viewer has no cards for the current hand. */
+  emptyMessage?: string
   label?: string
   selectable: boolean
   selected: number[]
@@ -20,6 +22,7 @@ export function HeroHand({
   arrivingCount,
   folded,
   waitingForPlayers = false,
+  emptyMessage = 'Your cards will appear here after the deal.',
   label,
   selectable,
   selected,
@@ -49,7 +52,7 @@ export function HeroHand({
     <div className="player-hand royal-hero-hand">
       <div className="player-hand-tray" id="seat-self">
         {cards.length === 0 && !dealing && !waitingForPlayers && (
-          <div className="player-hand-empty">Your cards will appear here after the deal.</div>
+          <div className="player-hand-empty">{emptyMessage}</div>
         )}
 
         {(visible.length > 0 || dealing) && (

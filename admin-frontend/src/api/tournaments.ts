@@ -8,7 +8,7 @@ export type TournamentVariant = 'TEXAS_HOLDEM' | 'OMAHA' | 'PINEAPPLE' | 'FIVE_C
 
 export const TOURNAMENT_VARIANTS: { id: TournamentVariant; label: string }[] = [
   { id: 'TEXAS_HOLDEM', label: "No-Limit Texas Hold'em" },
-  { id: 'OMAHA', label: 'Pot-Limit Omaha (PLO)' },
+  { id: 'OMAHA', label: 'No-Limit Omaha' },
   { id: 'PINEAPPLE', label: 'Pineapple Poker' },
   { id: 'FIVE_CARD_DRAW', label: '5-Card Draw' },
   { id: 'RAZZ', label: '7-Card Stud Razz' },

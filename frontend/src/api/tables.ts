@@ -70,6 +70,12 @@ export function claimTableDevice(tableId: string): Promise<void> {
   })
 }
 
+export function sitInTable(tableId: string): Promise<TableState> {
+  return http<TableState>(`/api/tables/${tableId}/sit-in`, {
+    method: 'POST',
+  })
+}
+
 export function getTournamentGame(tableId: string): Promise<[TableDetail, TableState]> {
   const path = `/api/tournament-tables/${encodeURIComponent(tableId)}`
   return Promise.all([http<TableDetail>(path), http<TableState>(`${path}/state`)])

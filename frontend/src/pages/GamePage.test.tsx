@@ -571,4 +571,26 @@ describe('GamePage (Royal table)', () => {
     expect(await screen.findByLabelText('Bet 20')).toBeInTheDocument()
     expect(screen.getByLabelText('Bet 40')).toBeInTheDocument()
   })
+
+  it('does not mark viewer as LOST when they sat out the hand without cards', async () => {
+    getTableMock.mockResolvedValue(liveTable())
+    const thirdId = '33333333-3333-3333-3333-333333333333'
+    const state = showdownState()
+    state.players = [
+      player({ playerId: userId, username: 'player1', seat: 0, chipStack: 1000, status: 'SITTING_OUT', holeCards: [] }),
+      player({ playerId: otherId, username: 'bot_maya', seat: 1, chipStack: 1020, holeCards: ['AS', 'AH'] }),
+      player({ playerId: thirdId, username: 'bot_rohan', seat: 2, chipStack: 980, holeCards: ['KD', 'QC'] }),
+    ]
+    state.payouts = [{ playerId: otherId, amount: 40 }]
+    state.showdown = [
+      { playerId: otherId, holeCards: ['AS', 'AH'], handRank: 'ONE_PAIR', description: 'Pair of Aces' },
+      { playerId: thirdId, holeCards: ['KD', 'QC'], handRank: 'HIGH_CARD', description: 'Queen high' },
+    ]
+    getStateMock.mockResolvedValue(state)
+    renderGame()
+
+    expect(await screen.findByText(/sitting out — tap sit in to play the next hand/i)).toBeInTheDocument()
+    const heroBar = document.querySelector('.bcb-player') as HTMLElement
+    expect(within(heroBar).queryByText('LOST')).not.toBeInTheDocument()
+  })
 })

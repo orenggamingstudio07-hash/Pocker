@@ -122,6 +122,9 @@ public final class PlayerState {
     }
 
     public PlayerStatus getStatus(boolean handInProgress) {
+        if (sittingOut) {
+            return PlayerStatus.SITTING_OUT;
+        }
         if (chipStack == 0 && !handInProgress) {
             return PlayerStatus.SITTING_OUT;
         }
@@ -143,6 +146,10 @@ public final class PlayerState {
 
     public boolean canAct() {
         return !folded && !allIn && chipStack > 0;
+    }
+
+    public boolean canActInHand() {
+        return isInHand() && canAct();
     }
 
     void addHoleCard(Card card) {

@@ -23,7 +23,7 @@ type GameStore = {
   assignment: TournamentAssignment | null
   connectionStatus: ConnectionStatus
   lastError: GameError | null
-  setGameState: (state: TableState) => void
+  setGameState: (state: TableState | null) => void
   setBlindClock: (snapshot: TournamentClock) => void
   setLeaderboard: (snapshot: TournamentLeaderboard) => void
   setAssignment: (snapshot: TournamentAssignment) => void
@@ -48,6 +48,7 @@ const initial = {
 export const useGameStore = create<GameStore>((set) => ({
   ...initial,
   setGameState: (state) => set((current) => {
+    if (!state) return { state: null, lastError: null }
     const currentVersion = current.state?.tournament?.actionVersion
     if (current.state?.tableId === state.tableId && currentVersion !== undefined && state.tournament &&
         currentVersion > state.tournament.actionVersion) return current

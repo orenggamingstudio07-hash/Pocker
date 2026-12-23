@@ -60,6 +60,7 @@ public class BotOrchestrator {
         }
         if (type == WsEventType.HAND_COMPLETED || type == WsEventType.SHOWDOWN || type == WsEventType.POT_AWARDED) {
             // Do not refill/start immediately — give the client time to show the result page.
+            cancel(pendingFill.remove(tableId));
             scheduleAct(tableId, RESULT_HOLD_MS);
             return;
         }

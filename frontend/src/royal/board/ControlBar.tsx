@@ -26,6 +26,8 @@ type ControlBarProps = {
   complete: boolean
   privateRoom?: boolean
   paused?: boolean
+  sittingOut?: boolean
+  onSitIn?: () => void
   nextMatchSeconds?: number | null
   connected: boolean
   sending: boolean
@@ -67,6 +69,8 @@ export function ControlBar({
   complete,
   privateRoom = false,
   paused,
+  sittingOut = false,
+  onSitIn,
   nextMatchSeconds,
   connected,
   sending,
@@ -220,16 +224,23 @@ export function ControlBar({
                 <i aria-hidden />
                 {paused
                   ? 'Table paused'
-                  : privateRoom && complete
-                    ? 'Room lobby · waiting for Play'
-                    : complete
-                      ? nextMatchSeconds !== null && nextMatchSeconds !== undefined
-                        ? nextMatchSeconds > 0
-                          ? `Next match in ${nextMatchSeconds}s · Stay to play`
-                          : 'Next match starting…'
-                        : 'Hand complete · next deal shortly'
-                      : 'Waiting for players…'}
+                  : sittingOut
+                    ? 'Sitting out · Tap Sit In to play'
+                    : privateRoom && complete
+                      ? 'Room lobby · waiting for Play'
+                      : complete
+                        ? nextMatchSeconds !== null && nextMatchSeconds !== undefined
+                          ? nextMatchSeconds > 0
+                            ? `Next match in ${nextMatchSeconds}s · Stay to play`
+                            : 'Next match starting…'
+                          : 'Hand complete · next deal shortly'
+                        : 'Waiting for players…'}
               </div>
+              {sittingOut && !paused && onSitIn && (
+                <button type="button" className="bcb-action bcb-action--raise" onClick={onSitIn}>
+                  Sit In
+                </button>
+              )}
               {complete && !privateRoom && !paused && onLeaveTable && (
                 <button type="button" className="bcb-action bcb-action--secondary" onClick={onLeaveTable}>
                   <LogOut size={16} />

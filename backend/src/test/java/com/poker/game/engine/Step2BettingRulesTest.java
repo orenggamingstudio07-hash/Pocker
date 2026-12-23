@@ -12,6 +12,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class Step2BettingRulesTest {
@@ -363,6 +366,42 @@ class Step2BettingRulesTest {
             engine.apply(PlayerAction.fold(current.getPlayerId()));
         }
         assertEquals(GameStatus.NEXT_HAND, engine.state().getStatus());
+    }
+
+    @Test
+    void waitingForBigBlindPlayerWithNoCardsNeverReceivesTurnAndBoardRunsOutWhenContendersAllIn() {
+        TableConfig cfg = new TableConfig(10, 20, 1000, 6);
+        TexasHoldemEngine engine = new TexasHoldemEngine("wait-bb-no-turn", cfg, new TexasHoldemVariant());
+        engine.sitPlayer("p0", "P0", 0, 1000);
+        engine.sitPlayer("p2", "P2", 2, 1000);
+        engine.sitPlayer("p3", "P3", 3, 1000);
+        engine.startHand();
+        foldAllToEnd(engine);
+
+        // New player joins at seat 1 -> waitingForBigBlind = true for Hand 2
+        engine.sitPlayer("p1", "P1", 1, 1000);
+        engine.startHand();
+        assertEquals(0, engine.state().player("p1").getHoleCards().size());
+        assertTrue(engine.legalActions("p1").actions().isEmpty());
+        assertThrows(GameActionException.class, () -> engine.apply(PlayerAction.fold("p1")));
+
+        // Verify turn rotation skips p1 and all-ins between p0, p2, p3 run out board cleanly
+        int guard = 0;
+        while (engine.state().getStatus() != GameStatus.NEXT_HAND && guard++ < 20) {
+            PlayerState actor = engine.state().currentPlayer();
+            assertNotNull(actor);
+            assertNotEquals("p1", actor.getPlayerId());
+            if (engine.legalActions(actor.getPlayerId()).allows(ActionType.ALL_IN)) {
+                engine.apply(PlayerAction.allIn(actor.getPlayerId()));
+            } else if (engine.legalActions(actor.getPlayerId()).allows(ActionType.CALL)) {
+                engine.apply(PlayerAction.call(actor.getPlayerId()));
+            } else {
+                engine.apply(PlayerAction.check(actor.getPlayerId()));
+            }
+        }
+        assertEquals(GameStatus.NEXT_HAND, engine.state().getStatus());
+        assertEquals(5, engine.state().getCommunityCards().size());
+        assertEquals(1000, engine.state().player("p1").getChipStack());
     }
 
     private static Deck fixedRazzDeck(Rank p0Up, Suit p0Suit, Rank p1Up, Suit p1Suit) {

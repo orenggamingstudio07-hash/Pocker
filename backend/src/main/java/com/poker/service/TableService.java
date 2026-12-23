@@ -228,6 +228,22 @@ public class TableService {
                 .toList();
     }
 
+    /** Only match into a fresh waiting lobby that actually has humans (never a leftover bot-only table). */
+    public boolean canQuickJoinWaitingTable(UUID tableId) {
+        PokerTable table = findCashTableCached(tableId);
+        if (table == null || table.isPrivateRoom() || table.isTournament() || table.getStatus() != TableStatus.WAITING) {
+            return false;
+        }
+        boolean hasHuman = table.getPlayers().stream().anyMatch(p -> !BotService.isBot(p));
+        if (!hasHuman || table.getLastBigBlindSeat() >= 0) {
+            return false;
+        }
+        TexasHoldemEngine engine = engineFor(table);
+        return engine.state().getStatus() == GameStatus.WAITING
+                && engine.state().getHandNumber() == 0
+                && engine.state().getLastBigBlindSeat() < 0;
+    }
+
     public java.util.Optional<UUID> seatedTableId(UUID userId) {
         return tableRepository.findCashTablesByPlayersUserId(userId).stream()
                 .filter(table -> instanceProperties.supportsVariant(table.getVariant()))
@@ -1436,7 +1452,8 @@ public class TableService {
                     continue;
                 }
                 for (PlayerState ps : engine.state().getPlayers()) {
-                    if (ps.isSittingOut() && ps.getSitOutSince() != null && !ps.getSitOutSince().isAfter(cutoff)) {
+                    if (ps.isSittingOut() && ps.getSitOutSince() != null && !ps.getSitOutSince().isAfter(cutoff)
+                            && findSeated(table, UUID.fromString(ps.getPlayerId())).isPresent()) {
                         toEvict.add(UUID.fromString(ps.getPlayerId()));
                     }
                 }
@@ -1583,6 +1600,9 @@ public class TableService {
         if (engine.state().getStatus() == GameStatus.NEXT_HAND) {
             table.setLastDealerSeat(engine.state().getDealerSeat());
             table.setLastBigBlindSeat(engine.state().getLastBigBlindSeat());
+        } else if (engine.state().getPlayers().isEmpty()) {
+            table.setLastDealerSeat(-1);
+            table.setLastBigBlindSeat(-1);
         }
         for (PokerTablePlayer seated : table.getPlayers()) {
             PlayerState live = engine.state().player(seated.getUserId().toString());

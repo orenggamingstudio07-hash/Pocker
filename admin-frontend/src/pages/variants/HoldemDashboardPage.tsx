@@ -112,7 +112,7 @@ export const HoldemDashboardPage: React.FC = () => {
         <div className="kpi-card" style={{ borderTop: '2px solid var(--accent-emerald)' }}>
           <div className="kpi-card-header">
             <span className="kpi-card-title">Rake Retained (INR)</span>
-            <span className="badge badge-gold">5% Pot Rake</span>
+            <span className="badge badge-gold">Pot Rake</span>
           </div>
           <div className="kpi-card-value font-mono text-gold">
             ₹{(financials.totalProfit ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

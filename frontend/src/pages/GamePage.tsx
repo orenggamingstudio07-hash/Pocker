@@ -4,7 +4,7 @@ import { AlertCircle, Clock3, Copy, LogOut, Menu, Play, RotateCw, Trophy, Wifi }
 import { http } from '@/api/http'
 import { fetchWalletBalance } from '@/api/wallet'
 import { fetchTournamentLeaderboard, type TournamentAssignment } from '@/api/tournaments'
-import { claimTableDevice, getTable, getTableState, getTournamentGame, leaveTable, startTable } from '@/api/tables'
+import { claimTableDevice, getTable, getTableState, getTournamentGame, leaveTable, sitInTable, startTable } from '@/api/tables'
 import { soundEngine } from '@/audio/soundEngine'
 import { connectionLabel } from '@/components/table/ConnectionBanner'
 import { LandscapeGate, useLandscapeGate } from '@/components/table/LandscapeGate'
@@ -613,6 +613,19 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     navigate(paths.home, { replace: true })
   }
 
+  async function onSitIn() {
+    if (tournament) return
+    soundEngine.play('click')
+    setToast(null)
+    try {
+      const updated = await sitInTable(gameId)
+      setGameState(updated)
+    } catch (cause: unknown) {
+      setToast(apiErrorMessage(cause))
+      soundEngine.play('error')
+    }
+  }
+
   async function onStartPrivateRoom() {
     if (!canHostStart) return
     soundEngine.play('click')
@@ -727,8 +740,20 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   }, [waitingForPlayers, viewer?.seat, maxPlayers, state?.players, opponents, user?.id, tournament])
 
   const drawMode = state?.status === 'DRAW'
-  const viewerCards = viewer?.holeCards ?? []
   const viewerShowdown = viewer && state ? showdownFor(viewer.playerId, state.showdown) : undefined
+  const viewerCards = (viewer?.holeCards?.length ? viewer.holeCards : viewerShowdown?.holeCards) ?? []
+  const viewerWaitingOut = Boolean(
+    viewer &&
+      viewerCards.length === 0 &&
+      !waitingForPlayers &&
+      (viewer.status === 'SITTING_OUT' || (!idle && viewer.chipStack > 0)),
+  )
+  const viewerEmptyMessage =
+    viewer?.status === 'SITTING_OUT'
+      ? 'Sitting out — tap Sit In to play the next hand.'
+      : viewerWaitingOut
+        ? "Waiting for big blind — you'll be dealt in when the blind reaches you."
+        : undefined
   const viewerBadge = !viewer
     ? null
     : winners.has(viewer.playerId)
@@ -737,7 +762,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
         ? 'FOLD'
         : viewer.allIn
           ? 'ALL-IN'
-          : handOver
+          : handOver && (viewerCards.length > 0 || Boolean(viewerShowdown))
             ? 'LOST'
             : null
   const handStart = startStacks?.hand === state?.handNumber ? startStacks : null
@@ -951,7 +976,17 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                       isTurn={Boolean(player?.isTurn) && !dealPlaying && !handOver}
                       turnDeadline={state.turnDeadline ?? null}
                       winner={waitingForPlayers ? false : won}
-                      lost={waitingForPlayers ? false : Boolean(player && handOver && !won && !player.folded)}
+                      lost={
+                        waitingForPlayers
+                          ? false
+                          : Boolean(
+                              player &&
+                                handOver &&
+                                !won &&
+                                !player.folded &&
+                                (player.holeCards.length > 0 || Boolean(showdownFor(player.playerId, state.showdown))),
+                            )
+                      }
                       revealed={waitingForPlayers ? [] : player ? (showdownFor(player.playerId, state.showdown)?.holeCards ?? []) : []}
                       displayCount={dealPlaying && player ? (dealtCounts?.[player.playerId] ?? 0) : undefined}
                       bigBlind={bigBlind}
@@ -1080,6 +1115,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                 arrivingCount={dealPlaying ? (dealtCounts?.self ?? 0) : undefined}
                 folded={waitingForPlayers ? false : Boolean(viewer?.folded) && !idle}
                 waitingForPlayers={waitingForPlayers}
+                emptyMessage={viewerEmptyMessage}
                 label={waitingForPlayers ? undefined : viewerShowdown?.description}
                 selectable={Boolean(viewer?.isTurn) && !dealPlaying && (state.legalActions?.actions ?? []).includes('DISCARD')}
                 selected={selected}
@@ -1109,6 +1145,8 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
                 complete={complete}
                 privateRoom={privateRoom}
                 paused={paused}
+                sittingOut={!tournament && viewer?.status === 'SITTING_OUT'}
+                onSitIn={() => void onSitIn()}
                 nextMatchSeconds={nextMatchSeconds}
                 connected={online}
                 sending={sending}

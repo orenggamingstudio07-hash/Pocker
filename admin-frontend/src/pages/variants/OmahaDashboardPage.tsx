@@ -52,11 +52,11 @@ export const OmahaDashboardPage: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span className="badge badge-cyan" style={{ fontSize: '12px' }}>OMAHA</span>
             <h1 style={{ fontSize: '18px', fontWeight: 700, color: '#fff' }}>
-              Pot-Limit Omaha (PLO) Dedicated Dashboard
+              No-Limit Omaha Dedicated Dashboard
             </h1>
           </div>
           <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            4-card Pot-Limit Omaha action, high-action rake analytics & bot telemetry
+            4-card No-Limit Omaha action (exactly 2 hole + 3 board), pot rake analytics & bot telemetry
           </p>
         </div>
 
@@ -112,7 +112,7 @@ export const OmahaDashboardPage: React.FC = () => {
         <div className="kpi-card" style={{ borderTop: '2px solid var(--accent-cyan)' }}>
           <div className="kpi-card-header">
             <span className="kpi-card-title">Rake Retained (INR)</span>
-            <span className="badge badge-gold">5% Pot Rake</span>
+            <span className="badge badge-gold">Pot Rake</span>
           </div>
           <div className="kpi-card-value font-mono text-gold">
             ₹{(financials.totalProfit ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}

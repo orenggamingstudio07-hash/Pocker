@@ -1,9 +1,20 @@
 import { Request, Response } from 'express';
+import mongoose, { Schema } from 'mongoose';
 import { AuditLog } from '../models/AuditLog';
 import { PlatformFeatureFlags } from '../models/GameModels';
 import { AdminAuthRequest } from '../middleware/authMiddleware';
 
-// In-memory / MongoDB config store for dynamic game parameters
+const RulesetConfigSchema = new Schema(
+  {
+    _id: { type: String },
+    updatedAt: { type: Date, default: Date.now },
+    updatedBy: { type: String },
+  },
+  { collection: 'ruleset_configs', timestamps: false, strict: false }
+);
+const RulesetConfig = mongoose.models.RulesetConfig || mongoose.model('RulesetConfig', RulesetConfigSchema);
+
+// Default poker config parameters (synced with MongoDB ruleset_configs on update)
 const DEFAULT_CONFIGS: Record<string, any> = {
   TEXAS_HOLDEM: {
     variantName: "No-Limit Texas Hold'em",
@@ -11,11 +22,11 @@ const DEFAULT_CONFIGS: Record<string, any> = {
     bigBlind: 20,
     minBuyIn: 200,
     maxBuyIn: 2000,
-    turnTimeoutSeconds: 20,
+    turnTimeoutSeconds: 30,
     timeBankSeconds: 15,
-    rakePercentage: 5.0,
-    rakeCap: 50,
-    maxPlayers: 6,
+    rakePercentage: 15.0,
+    rakeCap: 60,
+    maxPlayers: 10,
     enabledStakeTiers: [10, 20, 50, 100, 250, 500],
   },
   OMAHA: {
@@ -115,11 +126,19 @@ const liveOverrides: Record<string, any> = {};
 const POKER_VARIANTS = ['TEXAS_HOLDEM', 'OMAHA', 'PINEAPPLE', 'FIVE_CARD_DRAW', 'RAZZ'];
 
 export async function getRulesetConfigs(req: Request, res: Response): Promise<void> {
+  const savedDocs = await RulesetConfig.find({ _id: { $in: POKER_VARIANTS } }).lean();
+  const savedByKey: Record<string, any> = {};
+  for (const doc of savedDocs as any[]) {
+    if (doc?._id) {
+      const { _id, __v, updatedAt, updatedBy, ...rest } = doc;
+      savedByKey[String(_id)] = rest;
+    }
+  }
   const merged: Record<string, any> = {};
   for (const key of POKER_VARIANTS) {
     const val = DEFAULT_CONFIGS[key];
     if (val) {
-      merged[key] = { ...val, ...(liveOverrides[key] || {}) };
+      merged[key] = { ...val, ...(savedByKey[key] || {}), ...(liveOverrides[key] || {}) };
     }
   }
   res.json({ success: true, configs: merged });
@@ -137,6 +156,18 @@ export async function updateRulesetConfig(req: AdminAuthRequest, res: Response):
     }
 
     liveOverrides[vId] = { ...(liveOverrides[vId] || {}), ...updates };
+    await RulesetConfig.findOneAndUpdate(
+      { _id: vId },
+      {
+        $set: {
+          ...updates,
+          updatedAt: new Date(),
+          updatedBy: req.adminUser?.username || 'SYSTEM',
+        },
+        $setOnInsert: { _id: vId },
+      },
+      { upsert: true, new: true }
+    );
 
     // Record audit log
     await AuditLog.create({

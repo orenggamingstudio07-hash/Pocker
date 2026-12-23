@@ -199,6 +199,9 @@ export class GameSocket {
     }
     this.client.publish({
       destination: actionDestination(tableId),
+      headers: {
+        'X-Device-Id': getDeviceId(),
+      },
       body: JSON.stringify({
         action: request.action,
         amount: request.amount ?? null,

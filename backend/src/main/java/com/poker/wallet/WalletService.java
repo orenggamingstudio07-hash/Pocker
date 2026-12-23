@@ -32,7 +32,7 @@ public class WalletService {
 
     private static final Logger log = LoggerFactory.getLogger(WalletService.class);
     private static final int MAX_WRITE_ATTEMPTS = 8;
-    private static final int TRANSACTION_HISTORY_LIMIT = 100;
+    private static final int TRANSACTION_HISTORY_LIMIT = 200;
 
     public static final String PLATFORM_TREASURY = "PLATFORM_TREASURY";
     public static final String TX_GAME_ENTRY_STAKE = "GAME_ENTRY_STAKE";
@@ -194,6 +194,23 @@ public class WalletService {
                 playerIds,
                 PageRequest.of(0, TRANSACTION_HISTORY_LIMIT)
         );
+    }
+
+    /** Stamps the assigned tableId onto an existing escrow debit transaction for clear per-table history. */
+    public void attachTableId(String idempotencyKey, String tableId) {
+        if (idempotencyKey == null || idempotencyKey.isBlank() || tableId == null || tableId.isBlank()) {
+            return;
+        }
+        transactionRepository.findByIdempotencyKey(idempotencyKey).ifPresent(tx -> {
+            Map<String, Object> meta = tx.getMetadata() == null
+                    ? new java.util.LinkedHashMap<>()
+                    : new java.util.LinkedHashMap<>(tx.getMetadata());
+            if (!tableId.equals(meta.get("tableId"))) {
+                meta.put("tableId", tableId);
+                tx.setMetadata(meta);
+                transactionRepository.save(tx);
+            }
+        });
     }
 
     public WalletTransaction addCash(String playerId, long amount) {

@@ -72,6 +72,16 @@ app:
     rake-rate: ${WALLET_RAKE_RATE:0.15}
   bot:
     scheduler-pool-size: ${BOT_SCHEDULER_POOL_SIZE:32}
+  geo:
+    enabled: ${GEO_ENABLED:true}
+    real-money-enabled: ${REAL_MONEY_ENABLED:false}
+    blocked-countries: ${GEO_BLOCKED_COUNTRIES:IN}
+    trusted-proxies: ${GEO_TRUSTED_PROXIES:}
+    block-unknown-on-real-money: ${GEO_BLOCK_UNKNOWN_ON_REAL_MONEY:true}
+  limits:
+    daily-limit: ${BUYIN_DAILY_LIMIT:100000}
+    monthly-limit: ${BUYIN_MONTHLY_LIMIT:1000000}
+    time-zone: ${BUYIN_LIMIT_TIME_ZONE:UTC}
   instance:
     game-variant: ${GAME_VARIANT:ALL}
     instance-id: ${INSTANCE_ID:${POKER_RUNTIME_NODE:local}}

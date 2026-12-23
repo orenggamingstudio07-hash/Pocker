@@ -52,9 +52,13 @@ public class GameWsController {
             broadcaster.sendError(gameId, userId, "DEVICE_REPLACED", "A newer device is active for this table.");
             return;
         }
+        String deviceId = accessor != null ? accessor.getFirstNativeHeader("X-Device-Id") : null;
+        if ((deviceId == null || deviceId.isBlank()) && sessionRegistry != null && accessor != null) {
+            deviceId = sessionRegistry.activeDeviceId(accessor.getSessionId(), userId, gameId);
+        }
         try {
             if (tableService.isTournamentTable(gameId)) tournament.act(gameId, userId, request);
-            else tableService.applyAction(gameId, userId, request);
+            else tableService.applyAction(gameId, userId, request, deviceId);
         } catch (ApiException ex) {
             broadcaster.sendError(gameId, userId, ex.getCode(), ex.getMessage());
         } catch (GameActionException ex) {

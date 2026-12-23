@@ -309,6 +309,9 @@ public class TexasHoldemEngine {
             throw GameActionException.invalid("Betting is not active.");
         }
         PlayerState actor = requirePlayer(action.playerId());
+        if (!actor.isInHand()) {
+            throw GameActionException.invalid("You are not dealt into the current hand.");
+        }
         if (state.getCurrentTurnSeat() != actor.getSeat()) {
             throw GameActionException.notPlayerTurn();
         }
@@ -336,7 +339,7 @@ public class TexasHoldemEngine {
 
     public LegalActions legalActions(String playerId) {
         PlayerState player = state.player(playerId);
-        if (player == null || state.getCurrentTurnSeat() != player.getSeat()) {
+        if (player == null || !player.isInHand() || state.getCurrentTurnSeat() != player.getSeat()) {
             return LegalActions.none();
         }
         if (state.isDiscardActive()) {
@@ -363,13 +366,25 @@ public class TexasHoldemEngine {
         actions.add(ActionType.FOLD);
 
         boolean facingBet = callAmount > 0;
+        boolean betExists = state.getCurrentBet() > 0;
         int allInTo = player.getBetThisRound() + player.getChipStack();
+        long minRaiseTo = (long) state.getCurrentBet() + state.getMinimumRaise();
         if (!facingBet) {
             actions.add(ActionType.CHECK);
             if (player.getChipStack() > 0) {
-                actions.add(ActionType.ALL_IN);
-                if (allInTo >= config.bigBlind()) {
-                    actions.add(ActionType.BET);
+                if (!betExists) {
+                    actions.add(ActionType.ALL_IN);
+                    if (allInTo >= config.bigBlind()) {
+                        actions.add(ActionType.BET);
+                    }
+                } else {
+                    boolean allInIsRaise = allInTo > state.getCurrentBet();
+                    if (player.isRaiseAllowed() || !allInIsRaise) {
+                        actions.add(ActionType.ALL_IN);
+                    }
+                    if (player.isRaiseAllowed() && maxTo >= minRaiseTo) {
+                        actions.add(ActionType.RAISE);
+                    }
                 }
             }
         } else {
@@ -378,14 +393,13 @@ public class TexasHoldemEngine {
             if (player.getChipStack() > 0 && (player.isRaiseAllowed() || !allInIsRaise)) {
                 actions.add(ActionType.ALL_IN);
             }
-            long minRaiseTo = (long) state.getCurrentBet() + state.getMinimumRaise();
             if (player.isRaiseAllowed() && player.getChipStack() > callAmount && maxTo >= minRaiseTo) {
                 actions.add(ActionType.RAISE);
             }
         }
 
-        int minTo = facingBet
-                ? (int) Math.min(Integer.MAX_VALUE, (long) state.getCurrentBet() + state.getMinimumRaise())
+        int minTo = betExists
+                ? (int) Math.min(Integer.MAX_VALUE, minRaiseTo)
                 : config.bigBlind();
         return new LegalActions(actions, callAmount, minTo, maxTo);
     }
@@ -410,6 +424,9 @@ public class TexasHoldemEngine {
             throw GameActionException.invalid("Only discard is allowed before the flop.");
         }
         PlayerState actor = requirePlayer(action.playerId());
+        if (!actor.isInHand()) {
+            throw GameActionException.invalid("You are not dealt into the current hand.");
+        }
         if (state.getCurrentTurnSeat() != actor.getSeat()) {
             throw GameActionException.notPlayerTurn();
         }
@@ -465,6 +482,9 @@ public class TexasHoldemEngine {
             throw GameActionException.invalid("Only discard/draw is allowed during the draw phase.");
         }
         PlayerState actor = requirePlayer(action.playerId());
+        if (!actor.isInHand()) {
+            throw GameActionException.invalid("You are not dealt into the current hand.");
+        }
         if (state.getCurrentTurnSeat() != actor.getSeat()) {
             throw GameActionException.notPlayerTurn();
         }
@@ -660,7 +680,7 @@ public class TexasHoldemEngine {
 
     private void reopenAction(PlayerState actor) {
         for (PlayerState other : state.getPlayers()) {
-            if (other == actor || other.isFolded() || other.isAllIn()) {
+            if (other == actor || !other.isInHand() || other.isAllIn()) {
                 continue;
             }
             other.clearActed();
@@ -670,7 +690,7 @@ public class TexasHoldemEngine {
 
     private void reopenForUnmatchedOnly(PlayerState actor, int previousBet) {
         for (PlayerState other : state.getPlayers()) {
-            if (other == actor || other.isFolded() || other.isAllIn()) {
+            if (other == actor || !other.isInHand() || other.isAllIn()) {
                 continue;
             }
             if (other.getBetThisRound() < state.getCurrentBet()) {
@@ -693,7 +713,7 @@ public class TexasHoldemEngine {
             return;
         }
         if (!turnManager.bettingRoundComplete(state)) {
-            int next = turnManager.nextCanActSeat(state, state.getCurrentTurnSeat());
+            int next = turnManager.nextInHandCanActSeat(state, state.getCurrentTurnSeat());
             if (next >= 0) {
                 state.setCurrentTurnSeat(next);
                 return;
@@ -853,7 +873,7 @@ public class TexasHoldemEngine {
         state.addEvent("BRING_IN", bringInPlayer.getUsername() + " posted bring-in " + posted);
 
         beginBettingRound(BettingRound.THIRD_STREET, GameStatus.THIRD_STREET, true);
-        int first = turnManager.nextSeat(state, bringInPlayer.getSeat(), PlayerState::canAct);
+        int first = turnManager.nextSeat(state, bringInPlayer.getSeat(), PlayerState::canActInHand);
         state.setCurrentTurnSeat(first);
         if (turnManager.playersStillContending(state) <= 1) {
             winByFold();
@@ -870,22 +890,36 @@ public class TexasHoldemEngine {
         actions.add(ActionType.FOLD);
         boolean canCap = state.getStudStreetBetsCount() < StudRazzRules.MAX_BETS_PER_STREET;
 
-        if (callAmount == 0) {
-            actions.add(ActionType.CHECK);
-            if (player.getChipStack() > 0) {
-                actions.add(ActionType.ALL_IN);
-                if (canCap && allInTo >= streetBet) {
-                    actions.add(ActionType.BET);
-                }
-            }
-            int betTo = Math.min(allInTo, streetBet);
-            return new LegalActions(actions, 0, betTo, betTo);
-        }
-
-        actions.add(ActionType.CALL);
+        boolean betExists = state.getCurrentBet() > 0;
         boolean isBringInOpen = state.getBettingRound() == BettingRound.THIRD_STREET && state.getCurrentBet() < streetBet;
         int targetRaiseTo = isBringInOpen ? streetBet : state.getCurrentBet() + streetBet;
         boolean allInIsRaise = allInTo > state.getCurrentBet();
+
+        if (callAmount == 0) {
+            actions.add(ActionType.CHECK);
+            if (player.getChipStack() > 0) {
+                if (!betExists) {
+                    actions.add(ActionType.ALL_IN);
+                    if (canCap && allInTo >= streetBet) {
+                        actions.add(ActionType.BET);
+                    }
+                    int betTo = Math.min(allInTo, streetBet);
+                    return new LegalActions(actions, 0, betTo, betTo);
+                }
+                if ((player.isRaiseAllowed() || !allInIsRaise) && (canCap || !allInIsRaise)) {
+                    actions.add(ActionType.ALL_IN);
+                }
+                if (canCap && player.isRaiseAllowed() && allInTo >= targetRaiseTo) {
+                    actions.add(ActionType.RAISE);
+                }
+                int minTo = Math.min(allInTo, targetRaiseTo);
+                int maxTo = actions.contains(ActionType.RAISE) ? targetRaiseTo : allInTo;
+                return new LegalActions(actions, 0, minTo, maxTo);
+            }
+            return new LegalActions(actions, 0, 0, 0);
+        }
+
+        actions.add(ActionType.CALL);
         if (player.getChipStack() > 0 && (player.isRaiseAllowed() || !allInIsRaise) && (canCap || !allInIsRaise)) {
             actions.add(ActionType.ALL_IN);
         }
@@ -952,7 +986,7 @@ public class TexasHoldemEngine {
         if (turnManager.playersStillContending(state) < 2) {
             return false;
         }
-        List<PlayerState> canAct = state.getPlayers().stream().filter(PlayerState::canAct).toList();
+        List<PlayerState> canAct = state.getPlayers().stream().filter(PlayerState::canActInHand).toList();
         if (canAct.size() >= 2) {
             return false;
         }

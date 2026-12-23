@@ -190,6 +190,68 @@ class GameWsIntegrationTest extends AbstractMongoTest {
         again.disconnect();
     }
 
+    @Test
+    void claimedDeviceIdAllowsWebSocketActionsWithoutDeviceReplacedError() throws Exception {
+        RestClient http = http();
+        AuthResponse userA = register(http, uniqueName());
+        AuthResponse userB = register(http, uniqueName());
+
+        TableDetailResponse table = http.post()
+                .uri("/api/tables")
+                .header("Authorization", bearer(userA.token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("""
+                        {"name":"DeviceClaim %s"}
+                        """.formatted(uniqueName()))
+                .retrieve()
+                .body(TableDetailResponse.class);
+        assertNotNull(table);
+        UUID tableId = table.id();
+
+        http.post()
+                .uri("/api/tables/{id}/join", tableId)
+                .header("Authorization", bearer(userA.token()))
+                .header("X-Device-Id", "dev-a")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{}")
+                .retrieve()
+                .toBodilessEntity();
+        http.post()
+                .uri("/api/tables/{id}/join", tableId)
+                .header("Authorization", bearer(userB.token()))
+                .header("X-Device-Id", "dev-b")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body("{}")
+                .retrieve()
+                .toBodilessEntity();
+
+        StompSession sessionA = connect(userA.token());
+        StompSession sessionB = connect(userB.token());
+        BlockingQueue<WsMessage> fromA = new LinkedBlockingQueue<>();
+        BlockingQueue<WsMessage> fromB = new LinkedBlockingQueue<>();
+        BlockingQueue<WsMessage> errorsA = subscribeErrors(sessionA);
+        StompHeaders subA = new StompHeaders();
+        subA.setDestination("/user/queue/game/" + tableId);
+        subA.add("X-Device-Id", "dev-a");
+        sessionA.subscribe(subA, handler(fromA));
+        StompHeaders subB = new StompHeaders();
+        subB.setDestination("/user/queue/game/" + tableId);
+        subB.add("X-Device-Id", "dev-b");
+        sessionB.subscribe(subB, handler(fromB));
+
+        WsMessage startedA = takeType(fromA, "HAND_STARTED");
+        var acting = startedA.state().players().stream().filter(p -> p.isTurn()).findFirst().orElseThrow();
+        StompSession actorSession = acting.playerId().equals(userA.user().id()) ? sessionA : sessionB;
+        actorSession.send("/app/game/" + tableId + "/action",
+                new GameActionRequest("FOLD", null, null, "fold-claimed", startedA.state().actionVersion()));
+
+        WsMessage completed = takeType(fromA, "HAND_COMPLETED");
+        assertEquals("NEXT_HAND", completed.state().status());
+        assertTrue(errorsA.isEmpty());
+        sessionA.disconnect();
+        sessionB.disconnect();
+    }
+
     private StompSession connect(String token) throws Exception {
         StompHeaders headers = new StompHeaders();
         headers.add("Authorization", "Bearer " + token);

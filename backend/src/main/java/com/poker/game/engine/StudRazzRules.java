@@ -92,7 +92,7 @@ public final class StudRazzRules {
         PlayerState best = null;
         for (String playerId : clockwise) {
             PlayerState player = state.player(playerId);
-            if (player == null || !player.canAct()) {
+            if (player == null || !player.canActInHand()) {
                 continue;
             }
             if (best == null || compareExposedLow(player.exposedHoleCards(), best.exposedHoleCards()) < 0) {
