@@ -13,12 +13,16 @@ import com.poker.wallet.BuyInLimitService;
 import com.poker.wallet.BuyInLimitUsage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -31,7 +35,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
@@ -45,7 +48,7 @@ class Step4MongoIntegrationTest extends AbstractMongoTest {
     @Autowired
     private TournamentService tournamentService;
     @Autowired
-    private BuyInLimitService buyInLimitService;
+    private ConfigurableApplicationContext applicationContext;
 
     @Test
     void buyInLimits_concurrentRequestsAgainstRealMongoDb_neverExceedDailyOrMonthlyLimit() throws Exception {
@@ -144,7 +147,7 @@ class Step4MongoIntegrationTest extends AbstractMongoTest {
     }
 
     @Test
-    void tournamentRegistrationVirtualChips_doNotCountAgainstBuyInLimit_andPurgeCleansLegacyUsage() {
+    void tournamentRegistrationVirtualChips_doNotCountAgainstBuyInLimit() {
         mongoTemplate.remove(new Query(), BuyInLimitUsage.class);
 
         UUID userId = UUID.randomUUID();
@@ -174,10 +177,51 @@ class Step4MongoIntegrationTest extends AbstractMongoTest {
 
         // Tournament virtual chips must NOT create any BuyInLimitUsage record
         assertEquals(0, mongoTemplate.findAll(BuyInLimitUsage.class).size());
+    }
 
-        // Legacy virtual/guest usage already in DB is purged on startup when real-money is disabled
-        mongoTemplate.insert(new BuyInLimitUsage(userId + ":DAILY:2026-12-23", userId.toString(), "DAILY", "2026-12-23", 500_000L));
-        buyInLimitService.purgeNonRealMoneyUsage();
-        assertNull(mongoTemplate.findById(userId + ":DAILY:2026-12-23", BuyInLimitUsage.class));
+    @Test
+    void realMoneyUsageSurvivesRestartWithRealMoneyDisabledThenReEnabled_dailyAndMonthlyStillApply() {
+        BuyInLimitProperties props = new BuyInLimitProperties();
+        props.setDailyLimit(2000);
+        props.setMonthlyLimit(3000);
+        props.setTimeZone("UTC");
+
+        AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-12-23T12:00:00Z"));
+        Clock mutableClock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return now.get();
+            }
+        };
+
+        String playerId = "mongo-restart-" + UUID.randomUUID();
+        BuyInLimitService beforeRestart = new BuyInLimitService(props, mongoTemplate, mutableClock);
+        beforeRestart.reserveBuyIn(playerId, 1500);
+
+        // Simulate restart while real-money is disabled (ApplicationReadyEvent fires)
+        applicationContext.publishEvent(new ApplicationReadyEvent(
+                new SpringApplication(Step4MongoIntegrationTest.class), new String[0], applicationContext, Duration.ofMillis(1)));
+
+        // Re-enable real-money and create a fresh service instance backed by MongoDB
+        BuyInLimitService afterRestart = new BuyInLimitService(props, mongoTemplate, mutableClock);
+        assertEquals("BUY_IN_LIMIT_EXCEEDED",
+                assertThrows(ApiException.class, () -> afterRestart.reserveBuyIn(playerId, 600)).getCode());
+        afterRestart.reserveBuyIn(playerId, 500); // 1500 + 500 = 2000 daily limit
+
+        // Cross UTC day change: monthly usage (2000) must also have survived
+        now.set(Instant.parse("2026-12-24T12:00:00Z"));
+        assertEquals("BUY_IN_LIMIT_EXCEEDED",
+                assertThrows(ApiException.class, () -> afterRestart.reserveBuyIn(playerId, 1100)).getCode());
+        afterRestart.reserveBuyIn(playerId, 1000); // 2000 + 1000 = 3000 monthly limit
     }
 }
