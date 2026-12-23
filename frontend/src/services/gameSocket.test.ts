@@ -70,8 +70,11 @@ describe('GameSocket reconnect', () => {
     await socket.connect('stale-jwt')
     const client = stomp.clients[0]
     expect(client.connectHeaders.Authorization).toBe('Bearer fresh-jwt')
+    expect(client.connectHeaders['X-Device-Id']).toBeTruthy()
     expect(useGameStore.getState().connectionStatus).toBe('connected')
-    expect(client.subscribe).toHaveBeenCalledWith('/user/queue/game/t1', expect.any(Function))
+    expect(client.subscribe).toHaveBeenCalledWith('/user/queue/game/t1', expect.any(Function), {
+      'X-Device-Id': expect.any(String),
+    })
     expect(client.subscribe).toHaveBeenCalledWith('/user/queue/errors', expect.any(Function))
   })
 

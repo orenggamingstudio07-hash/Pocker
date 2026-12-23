@@ -4,7 +4,7 @@ import { AlertCircle, Clock3, Copy, LogOut, Menu, Play, RotateCw, Trophy, Wifi }
 import { http } from '@/api/http'
 import { fetchWalletBalance } from '@/api/wallet'
 import { fetchTournamentLeaderboard, type TournamentAssignment } from '@/api/tournaments'
-import { getTable, getTableState, getTournamentGame, leaveTable, startTable } from '@/api/tables'
+import { claimTableDevice, getTable, getTableState, getTournamentGame, leaveTable, startTable } from '@/api/tables'
 import { soundEngine } from '@/audio/soundEngine'
 import { connectionLabel } from '@/components/table/ConnectionBanner'
 import { LandscapeGate, useLandscapeGate } from '@/components/table/LandscapeGate'
@@ -178,6 +178,7 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
   const [table, setTable] = useState<TableDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [deviceReplaced, setDeviceReplaced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [sending, setSending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -259,12 +260,21 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
           ? await getTournamentGame(gameId) : await Promise.all([getTable(gameId), getTableState(gameId)])
         if (!alive.current) return
         setLoadError(null)
+        setDeviceReplaced(false)
         setTable(detail)
         if (!tournament) setCurrentTable(detail)
         setGameState(snapshot)
         if (useAuthStore.getState().launch) void fetchWalletBalance().catch(() => undefined)
       } catch (cause: unknown) {
-        if (alive.current) setLoadError(apiErrorMessage(cause))
+        if (alive.current) {
+          const isReplaced =
+            typeof cause === 'object' && cause !== null && 'code' in cause && (cause as { code?: unknown }).code === 'DEVICE_REPLACED'
+          if (isReplaced) {
+            setDeviceReplaced(true)
+            gameSocket.markReplaced()
+          }
+          setLoadError(apiErrorMessage(cause))
+        }
       } finally {
         if (alive.current && !quiet) setLoading(false)
       }
@@ -411,9 +421,15 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
     if (!lastError) return
     sendLock.current = false
     setSending(false)
+    if (lastError.code === 'DEVICE_REPLACED') {
+      setDeviceReplaced(true)
+      setLoadError(lastError.message)
+      setGameState(null)
+      return
+    }
     setToast(lastError.message)
     soundEngine.play('error')
-  }, [lastError])
+  }, [lastError, setGameState])
 
   useEffect(() => {
     if (!toast) return
@@ -758,14 +774,37 @@ export function GamePage({ tournament = false, assignment }: { tournament?: bool
         ? 'right'
         : 'center'
 
+  const handlePlayOnThisDevice = useCallback(async () => {
+    if (!gameId) return
+    setLoading(true)
+    try {
+      await claimTableDevice(gameId)
+      setDeviceReplaced(false)
+      setLoadError(null)
+      reconnectNow()
+      await load()
+    } catch (cause: unknown) {
+      if (alive.current) setLoadError(apiErrorMessage(cause))
+    } finally {
+      if (alive.current) setLoading(false)
+    }
+  }, [gameId, load, reconnectNow])
+
   if (!state) {
     return (
       <div className="game-frame" style={{ display: 'grid', placeItems: 'center' }}>
         <div style={{ textAlign: 'center', color: '#e2e8f0', maxWidth: 360, padding: 16 }}>
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{loadError ? 'Could not open table' : 'Loading table…'}</div>
+          <div style={{ fontWeight: 800, fontSize: 18 }}>
+            {deviceReplaced ? 'Active on another device' : loadError ? 'Could not open table' : 'Loading table…'}
+          </div>
           <div style={{ marginTop: 8, fontSize: 13, color: '#94a3b8' }}>
             {loadError ?? 'Taking your seat — hang tight.'}
           </div>
+          {deviceReplaced && !loading && (
+            <button type="button" className="royal-btn-gold" style={{ marginTop: 16, marginRight: 8 }} onClick={() => void handlePlayOnThisDevice()}>
+              Play on this device
+            </button>
+          )}
           {loadError && !loading && (
             <button type="button" className="royal-btn-gold" style={{ marginTop: 16 }} onClick={() =>
               navigate(tournament ? paths.tournamentPreparation(tournamentId) : paths.home)}>

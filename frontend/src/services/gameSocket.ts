@@ -5,6 +5,7 @@ import { useGameStore } from '@/store/gameStore'
 import type { GameActionRequest } from '@/types/game'
 import type { WsMessage } from '@/types/ws'
 import { wsBrokerUrl } from '@/utils/env'
+import { getDeviceId } from '@/utils/deviceId'
 import { newActionRequestId } from '@/utils/requestId'
 import { fetchWalletBalance } from '@/api/wallet'
 
@@ -37,10 +38,14 @@ function applyMessage(raw: IMessage): void {
     if (useAuthStore.getState().launch && ['OPERATOR_SESSION_EXPIRED', 'UNAUTHORIZED'].includes(payload.code ?? '')) {
       useAuthStore.getState().blockOperatorSession()
     }
+    const code = payload.code ?? 'INVALID_GAME_ACTION'
     useGameStore.getState().setLastError({
-      code: payload.code ?? 'INVALID_GAME_ACTION',
+      code,
       message: payload.message ?? 'Invalid game action.',
     })
+    if (code === 'DEVICE_REPLACED') {
+      gameSocket.markReplaced()
+    }
     return
   }
   if (payload.state) {
@@ -108,7 +113,10 @@ export class GameSocket {
             throw new Error('Sign in before connecting to a table.')
           }
           this.token = latest
-          client.connectHeaders = { Authorization: `Bearer ${latest}` }
+          client.connectHeaders = {
+            Authorization: `Bearer ${latest}`,
+            'X-Device-Id': getDeviceId(),
+          }
         },
         onConnect: () => {
           this.reconnectDelay = WS_RECONNECT_MS
@@ -201,6 +209,14 @@ export class GameSocket {
     })
   }
 
+  markReplaced(): void {
+    this.manualClose = true
+    if (this.client) {
+      this.client.reconnectDelay = 0
+    }
+    useGameStore.getState().setConnectionStatus('disconnected')
+  }
+
   disconnect(): void {
     this.manualClose = true
     this.sessionStarted = false
@@ -252,7 +268,9 @@ export class GameSocket {
     this.tableSubscription = null
     this.subscribedTable = this.tableId
     if (this.tableId) {
-      this.tableSubscription = this.client.subscribe(gameQueueDestination(this.tableId), applyMessage)
+      this.tableSubscription = this.client.subscribe(gameQueueDestination(this.tableId), applyMessage, {
+        'X-Device-Id': getDeviceId(),
+      })
     }
   }
 }

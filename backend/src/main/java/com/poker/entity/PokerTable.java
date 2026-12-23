@@ -51,6 +51,7 @@ public class PokerTable extends BaseDocument {
     private PendingHandSettlement pendingSettlement;
     private int lastDealerSeat = -1;
     private int lastBigBlindSeat = -1;
+    private java.util.Map<String, String> activeDevices = new java.util.HashMap<>();
 
     protected PokerTable() {
     }
@@ -258,6 +259,14 @@ public class PokerTable extends BaseDocument {
 
     public void setLastBigBlindSeat(int lastBigBlindSeat) {
         this.lastBigBlindSeat = lastBigBlindSeat;
+    }
+
+    public java.util.Map<String, String> getActiveDevices() {
+        return activeDevices;
+    }
+
+    public void setActiveDevices(java.util.Map<String, String> activeDevices) {
+        this.activeDevices = activeDevices == null ? new java.util.HashMap<>() : activeDevices;
     }
 
     public static final class PendingHandSettlement {

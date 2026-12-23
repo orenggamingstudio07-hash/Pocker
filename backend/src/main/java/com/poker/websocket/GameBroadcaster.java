@@ -64,7 +64,7 @@ public class GameBroadcaster {
     }
 
     public void sendToUser(UUID tableId, UUID userId, WsEventType type) {
-        TableStateResponse state = tableService.getState(tableId, userId);
+        TableStateResponse state = tableService.getStateForUser(tableId, userId);
         sendState(tableId, userId, type, state);
     }
 

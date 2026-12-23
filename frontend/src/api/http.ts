@@ -1,6 +1,7 @@
 import { toApiError } from '@/api/errors'
 import { useAuthStore } from '@/store/authStore'
 import { apiUrl } from '@/utils/env'
+import { getDeviceId } from '@/utils/deviceId'
 import { getAccessToken } from '@/utils/token'
 
 const AUTH_PATHS_WITHOUT_SESSION = new Set([
@@ -22,6 +23,9 @@ export async function http<T>(path: string, init: RequestInit = {}): Promise<T> 
   // into a 401 response.
   if (token && !AUTH_PATHS_WITHOUT_SESSION.has(path) && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)
+  }
+  if (!AUTH_PATHS_WITHOUT_SESSION.has(path) && !headers.has('X-Device-Id')) {
+    headers.set('X-Device-Id', getDeviceId())
   }
   if (init.body != null && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')

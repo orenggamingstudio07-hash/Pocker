@@ -229,6 +229,26 @@ class Step3TimeoutAndReconnectTest {
                             new GameActionRequest("FOLD", null, null, "bad-" + badDevice), badDevice));
             assertEquals("DEVICE_REPLACED", actEx.getCode());
         }
+
+        // Auto-reconnect / refresh on Device A (dev-1) must NOT steal control back from Device B (dev-2)
+        assertThrows(ApiException.class, () -> harness.tableService.assertActiveDevice(realTable, harness.p1.getId(), "dev-1"));
+        assertNotNull(harness.tableService.getState(realTable, harness.p1.getId(), "dev-2"));
+
+        // Server restart: activeDevices persisted on PokerTable -> missing, old, or invented X-Device-Id STILL rejected
+        PokerTable persisted = harness.tables.get(realTable);
+        persisted.setOwnerLeaseUntil(Instant.now().minusSeconds(5));
+        TableService restarted = harness.newServiceInstance();
+        for (String badDevice : new String[]{null, "", "dev-1", "invented-after-restart"}) {
+            ApiException stateEx = assertThrows(ApiException.class,
+                    () -> restarted.getState(realTable, harness.p1.getId(), badDevice));
+            assertEquals("DEVICE_REPLACED", stateEx.getCode());
+
+            ApiException actEx = assertThrows(ApiException.class,
+                    () -> restarted.applyAction(realTable, harness.p1.getId(),
+                            new GameActionRequest("FOLD", null, null, "restart-bad-" + badDevice), badDevice));
+            assertEquals("DEVICE_REPLACED", actEx.getCode());
+        }
+        assertNotNull(restarted.getState(realTable, harness.p1.getId(), "dev-2"));
     }
 
     @Test

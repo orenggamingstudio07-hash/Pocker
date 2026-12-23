@@ -127,9 +127,10 @@ public class TableController {
     public TableDetailResponse join(
             @PathVariable UUID id,
             @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody(required = false) JoinTableRequest request
+            @Valid @RequestBody(required = false) JoinTableRequest request,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
-        return tableService.joinTable(id, userId(jwt), request);
+        return tableService.joinTable(id, userId(jwt), request, deviceId);
     }
 
     @PostMapping("/{id}/leave")
@@ -145,9 +146,10 @@ public class TableController {
     @Operation(summary = "Start the current hand")
     public TableStateResponse start(
             @PathVariable UUID id,
-            @AuthenticationPrincipal Jwt jwt
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
-        return tableService.startTable(id, userId(jwt));
+        return tableService.startTable(id, userId(jwt), deviceId);
     }
 
     @PostMapping("/{id}/device")
