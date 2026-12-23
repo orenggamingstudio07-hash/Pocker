@@ -114,12 +114,17 @@ public class TableController {
     @Operation(summary = "Join a private room by invite code")
     public TableDetailResponse joinByCode(
             @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody JoinByCodeRequest request
+            @Valid @RequestBody JoinByCodeRequest request,
+            @RequestHeader(value = "X-Device-Id", required = false) String deviceId
     ) {
         if (featureFlags != null) {
             featureFlags.assertCreateRoomEnabled();
         }
-        return tableService.joinByRoomCode(userId(jwt), request.code(), request.variant());
+        TableDetailResponse detail = tableService.joinByRoomCode(userId(jwt), request.code(), request.variant());
+        if (deviceId != null && !deviceId.isBlank()) {
+            tableService.claimDevice(detail.id(), userId(jwt), deviceId);
+        }
+        return detail;
     }
 
     @PostMapping("/{id}/join")

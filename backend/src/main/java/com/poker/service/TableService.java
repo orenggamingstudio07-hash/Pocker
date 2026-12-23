@@ -1049,12 +1049,27 @@ public class TableService {
 
     public void assertActiveDevice(UUID tableId, UUID userId, String deviceId) {
         PokerTable table = requireTable(tableId);
+        String key = tableId + ":" + userId;
         String active = table.getActiveDevices().get(userId.toString());
         if (active == null) {
-            active = activeDeviceByUserTable.get(tableId + ":" + userId);
+            active = activeDeviceByUserTable.get(key);
         }
         if (active == null) {
-            return;
+            if (deviceId != null && !deviceId.isBlank()) {
+                synchronized (lockFor(tableId)) {
+                    PokerTable locked = requireTable(tableId);
+                    String current = locked.getActiveDevices().get(userId.toString());
+                    if (current == null) {
+                        locked.getActiveDevices().put(userId.toString(), deviceId);
+                        activeDeviceByUserTable.put(key, deviceId);
+                        saveAndCache(locked);
+                        return;
+                    }
+                    active = current;
+                }
+            } else {
+                return;
+            }
         }
         if (deviceId == null || deviceId.isBlank() || !active.equals(deviceId)) {
             throw new ApiException(HttpStatus.CONFLICT, "DEVICE_REPLACED",

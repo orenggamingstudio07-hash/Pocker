@@ -252,6 +252,34 @@ class Step3TimeoutAndReconnectTest {
     }
 
     @Test
+    void checkA_firstDeviceClaimsOnFirstAccess_checkB_reopenedTabReclaimsMidHand() {
+        var harness = new TableHarness();
+        UUID tableId = harness.tableService.createTable(
+                harness.p1.getId(), new CreateTableRequest("First Claim", "TEXAS_HOLDEM", 10, 20, 6, 1000, false)).id();
+        harness.tableService.joinTable(tableId, harness.p1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.p2.getId(), new JoinTableRequest(1));
+        harness.tableService.startTable(tableId, harness.p1.getId());
+
+        // Check A: First device reading state claims ownership immediately; a second device cannot read or act
+        assertNotNull(harness.tableService.getState(tableId, harness.p1.getId(), "tab-1"));
+        assertEquals("DEVICE_REPLACED", assertThrows(ApiException.class,
+                () -> harness.tableService.getState(tableId, harness.p1.getId(), "tab-2")).getCode());
+        assertEquals("DEVICE_REPLACED", assertThrows(ApiException.class,
+                () -> harness.tableService.applyAction(tableId, harness.p1.getId(),
+                        new GameActionRequest("FOLD", null, null, "f-tab2"), "tab-2")).getCode());
+
+        // Check B: User closes tab-1 and reopens tab-2 mid-hand, clicks "Play on this device" (claimDevice),
+        // and immediately gets full state and can act
+        harness.tableService.claimDevice(tableId, harness.p1.getId(), "tab-2");
+        var state = harness.tableService.getState(tableId, harness.p1.getId(), "tab-2");
+        assertNotNull(state);
+        assertEquals(GameStatus.PRE_FLOP.name(), state.status());
+        // tab-1 is now locked out
+        assertEquals("DEVICE_REPLACED", assertThrows(ApiException.class,
+                () -> harness.tableService.getState(tableId, harness.p1.getId(), "tab-1")).getCode());
+    }
+
+    @Test
     void twoConsecutiveTimeoutsSitOut_after5MinutesEvictedAndCashedOutOnce_sitInWaitsForBB() {
         var harness = new TableHarness();
         UUID tableId = harness.tableService.createTable(
