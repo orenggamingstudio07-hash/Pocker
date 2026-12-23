@@ -338,4 +338,8 @@ public final class GameState {
     public void incrementActionVersion() {
         this.actionVersion++;
     }
+
+    public void setActionVersion(long actionVersion) {
+        this.actionVersion = Math.max(this.actionVersion, actionVersion);
+    }
 }

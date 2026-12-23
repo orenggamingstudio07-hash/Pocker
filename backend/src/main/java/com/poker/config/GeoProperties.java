@@ -9,6 +9,7 @@ import java.util.Set;
 public class GeoProperties {
 
     private boolean enabled = true;
+    private boolean realMoneyEnabled = false;
     private Set<String> blockedCountries = new LinkedHashSet<>(Set.of("IN"));
     private Set<String> trustedProxies = new LinkedHashSet<>();
     private boolean blockUnknownOnRealMoney = true;
@@ -19,6 +20,14 @@ public class GeoProperties {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isRealMoneyEnabled() {
+        return realMoneyEnabled;
+    }
+
+    public void setRealMoneyEnabled(boolean realMoneyEnabled) {
+        this.realMoneyEnabled = realMoneyEnabled;
     }
 
     public Set<String> getBlockedCountries() {

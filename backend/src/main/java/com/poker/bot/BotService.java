@@ -76,7 +76,7 @@ public class BotService {
         }
 
         List<PokerTablePlayer> seated = new ArrayList<>(table.getPlayers());
-        if (table.isBotsDisabled() || hasOperatorHuman(seated)) {
+        if (table.isBotsDisabled() || tableService.isOperatorTable(table) || hasOperatorHuman(seated)) {
             removeBotsIfIdle(tableId, seated);
             return;
         }

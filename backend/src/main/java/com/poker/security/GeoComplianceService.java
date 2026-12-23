@@ -11,7 +11,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class GeoComplianceService {
@@ -25,6 +27,7 @@ public class GeoComplianceService {
 
     private final GeoProperties properties;
     private final OperatorSessionRepository operatorSessions;
+    private final Map<String, String> lastPlayerCountry = new ConcurrentHashMap<>();
 
     @Autowired
     public GeoComplianceService(
@@ -65,17 +68,44 @@ public class GeoComplianceService {
         }
         String path = request.getRequestURI();
         String method = request.getMethod();
-        if (!isProtectedPath(path) || isCashOutPath(method, path)) {
+        if (!isProtectedPath(path)) {
             return;
         }
         String country = resolveCountry(request);
+        String playerId = currentPlayerId();
+        if (playerId != null) {
+            lastPlayerCountry.put(playerId, country == null ? "UNKNOWN" : country);
+        }
+        if (isCashOutPath(method, path)) {
+            return;
+        }
+        boolean realMoney = isRealMoneyContext(path);
+        if (realMoney && !properties.isRealMoneyEnabled()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "REAL_MONEY_DISABLED",
+                    "Real-money play is currently disabled.");
+        }
         if (country != null && properties.getBlockedCountries().contains(country)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "GEO_BLOCKED",
                     "Poker services are not available in your region.");
         }
-        if (country == null && properties.isBlockUnknownOnRealMoney() && isRealMoneyContext(path)) {
+        if (country == null && properties.isBlockUnknownOnRealMoney() && realMoney) {
             throw new ApiException(HttpStatus.FORBIDDEN, "GEO_UNKNOWN",
                     "Unable to verify your region for real-money play.");
+        }
+    }
+
+    public void assertPlayerAllowed(String playerId) {
+        if (!properties.isEnabled() || playerId == null || playerId.isBlank()) {
+            return;
+        }
+        if (!properties.isRealMoneyEnabled() && isOperatorPlayer(playerId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "REAL_MONEY_DISABLED",
+                    "Real-money play is currently disabled.");
+        }
+        String country = lastPlayerCountry.get(playerId);
+        if (country != null && properties.getBlockedCountries().contains(country)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "GEO_BLOCKED",
+                    "Poker services are not available in your region.");
         }
     }
 
@@ -104,10 +134,21 @@ public class GeoComplianceService {
         if ("/api/auth/launch".equals(path) || path.startsWith("/api/wallet/operator")) {
             return true;
         }
-        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+        return isOperatorPlayer(currentPlayerId());
+    }
+
+    private boolean isOperatorPlayer(String playerId) {
+        if (playerId == null || playerId.isBlank()) {
             return false;
         }
-        return operatorSessions != null && operatorSessions.findByPlayerId(auth.getName()).isPresent();
+        return operatorSessions != null && operatorSessions.findByPlayerId(playerId).isPresent();
+    }
+
+    private static String currentPlayerId() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth.getName() == null) {
+            return null;
+        }
+        return auth.getName();
     }
 }

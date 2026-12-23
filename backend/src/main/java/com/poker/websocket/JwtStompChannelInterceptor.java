@@ -1,7 +1,9 @@
 package com.poker.websocket;
 
+import com.poker.security.GeoComplianceService;
 import com.poker.service.TableService;
 import com.poker.tournament.service.TournamentGameplayService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.lang.NonNull;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -27,13 +29,22 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
     private final TableService tables;
     private final TournamentGameplayService tournament;
     private final GameSocketConnections connections;
+    private final GeoComplianceService geoComplianceService;
 
     public JwtStompChannelInterceptor(JwtDecoder jwtDecoder, TableService tables, TournamentGameplayService tournament,
                                       GameSocketConnections connections) {
+        this(jwtDecoder, tables, tournament, connections, null);
+    }
+
+    @Autowired
+    public JwtStompChannelInterceptor(JwtDecoder jwtDecoder, TableService tables, TournamentGameplayService tournament,
+                                      GameSocketConnections connections,
+                                      @Autowired(required = false) GeoComplianceService geoComplianceService) {
         this.jwtDecoder = jwtDecoder;
         this.tables = tables;
         this.tournament = tournament;
         this.connections = connections;
+        this.geoComplianceService = geoComplianceService;
     }
 
     @Override
@@ -44,10 +55,12 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
         }
         if (StompCommand.CONNECT.equals(accessor.getCommand())) {
             Jwt jwt = decode(resolveToken(accessor));
+            assertGeoAllowed(jwt.getSubject());
             accessor.setUser(new JwtAuthenticationToken(jwt, List.of()));
             connections.authenticated(accessor.getSessionId(), jwt.getExpiresAt());
         } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             requireCurrentSession(accessor);
+            assertGeoAllowed(accessor.getUser().getName());
             String destination = accessor.getDestination();
             var tableId = GameSessionEventListener.tableIdFrom(destination);
             boolean gameQueue = tableId != null && destination.startsWith("/user/");
@@ -60,6 +73,7 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
             }
         } else if (StompCommand.SEND.equals(accessor.getCommand())) {
             requireCurrentSession(accessor);
+            assertGeoAllowed(accessor.getUser().getName());
             if (accessor.getDestination() == null || !accessor.getDestination().startsWith("/app/game/")) {
                 throw new MessagingException("The game action destination is unavailable.");
             }
@@ -96,5 +110,16 @@ public class JwtStompChannelInterceptor implements ChannelInterceptor {
 
     private static boolean expired(Jwt jwt) {
         return jwt.getExpiresAt() == null || !Instant.now().isBefore(jwt.getExpiresAt());
+    }
+
+    private void assertGeoAllowed(String playerId) {
+        if (geoComplianceService == null || playerId == null) {
+            return;
+        }
+        try {
+            geoComplianceService.assertPlayerAllowed(playerId);
+        } catch (RuntimeException ex) {
+            throw new MessagingException(ex.getMessage(), ex);
+        }
     }
 }

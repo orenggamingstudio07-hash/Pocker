@@ -53,6 +53,7 @@ public class PokerTable extends BaseDocument {
     private int lastBigBlindSeat = -1;
     private java.util.Map<String, String> activeDevices = new java.util.HashMap<>();
     private boolean botsDisabled;
+    private long actionVersion;
 
     protected PokerTable() {
     }
@@ -276,6 +277,14 @@ public class PokerTable extends BaseDocument {
 
     public void setBotsDisabled(boolean botsDisabled) {
         this.botsDisabled = botsDisabled;
+    }
+
+    public long getActionVersion() {
+        return actionVersion;
+    }
+
+    public void setActionVersion(long actionVersion) {
+        this.actionVersion = Math.max(0L, actionVersion);
     }
 
     public static final class PendingHandSettlement {

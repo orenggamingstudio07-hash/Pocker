@@ -503,10 +503,10 @@ public class TableService {
             }
 
             boolean bot = BotService.isBot(user);
-            if (bot && (table.isBotsDisabled() || hasOperatorHuman(table))) {
+            if (bot && isOperatorTable(table)) {
                 throw new InvalidGameActionException("Bots are not allowed on real-money operator tables.");
             }
-            if (!bot && isOperatorUser(userId)) {
+            if (!bot && (isOperatorUser(userId) || isOperatorTable(table))) {
                 table.setBotsDisabled(true);
             }
             TexasHoldemEngine engine = engineFor(table);
@@ -551,11 +551,10 @@ public class TableService {
 
             String escrowId = request != null ? request.prepaidEscrowId() : null;
             boolean reservedHere = !bot && (escrowId == null || escrowId.isBlank());
-            boolean reservedLimit = false;
+            BuyInLimitService.BuyInReservation limitReservation = null;
             if (!bot) {
                 if (reservedHere && buyInLimitService != null) {
-                    buyInLimitService.reserveBuyIn(userId.toString(), table.getStartingChips());
-                    reservedLimit = true;
+                    limitReservation = buyInLimitService.reserveBuyIn(userId.toString(), table.getStartingChips());
                 }
                 if (reservedHere) {
                     try {
@@ -565,8 +564,8 @@ public class TableService {
                                 "Table buy-in"
                         );
                     } catch (RuntimeException ex) {
-                        if (reservedLimit) {
-                            buyInLimitService.releaseBuyIn(userId.toString(), table.getStartingChips());
+                        if (limitReservation != null) {
+                            buyInLimitService.releaseBuyIn(limitReservation);
                         }
                         throw ex;
                     }
@@ -890,11 +889,10 @@ public class TableService {
                 continue;
             }
             String rebuyTranId = "REBUY_" + table.getId() + "_" + seated.getUserId() + "_" + engine.state().getHandNumber();
-            boolean reservedLimit = false;
+            BuyInLimitService.BuyInReservation limitReservation = null;
             try {
                 if (buyInLimitService != null) {
-                    buyInLimitService.reserveBuyIn(seated.getUserId().toString(), buyIn);
-                    reservedLimit = true;
+                    limitReservation = buyInLimitService.reserveBuyIn(seated.getUserId().toString(), buyIn);
                 }
                 String escrowId = stakeEscrowService.reserveRebuy(
                         seated.getUserId().toString(),
@@ -907,14 +905,14 @@ public class TableService {
                 seated.setEscrowId(escrowId);
                 engine.rebuy(seated.getUserId().toString(), buyIn, live.getUsername() + " rebought for ₹" + buyIn);
             } catch (InsufficientBalanceException ex) {
-                if (reservedLimit) {
-                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                if (limitReservation != null) {
+                    buyInLimitService.releaseBuyIn(limitReservation);
                 }
                 log.info("Player {} cannot rebuy at {}: {}", seated.getUsername(), table.getId(), ex.getMessage());
                 toRemove.add(seated);
             } catch (ApiException ex) {
-                if (reservedLimit) {
-                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                if (limitReservation != null) {
+                    buyInLimitService.releaseBuyIn(limitReservation);
                 }
                 if ("OPERATOR_SESSION_EXPIRED".equals(ex.getCode()) || "BUY_IN_LIMIT_EXCEEDED".equals(ex.getCode())) {
                     log.info("Removing player {} from {} after rebuy rejection ({})", seated.getUsername(), table.getId(), ex.getCode());
@@ -923,8 +921,8 @@ public class TableService {
                     throw ex;
                 }
             } catch (RuntimeException ex) {
-                if (reservedLimit) {
-                    buyInLimitService.releaseBuyIn(seated.getUserId().toString(), buyIn);
+                if (limitReservation != null) {
+                    buyInLimitService.releaseBuyIn(limitReservation);
                 }
                 throw ex;
             }
@@ -1045,6 +1043,15 @@ public class TableService {
             log.info("Recovered {} orphan stake escrow(s)", refunded);
         }
         return refunded;
+    }
+
+    public boolean isOperatorTable(PokerTable table) {
+        if (table == null) {
+            return false;
+        }
+        return table.isBotsDisabled()
+                || (table.getCreatedById() != null && isOperatorUser(table.getCreatedById()))
+                || hasOperatorHuman(table);
     }
 
     private boolean isOperatorUser(UUID userId) {
@@ -1520,6 +1527,7 @@ public class TableService {
             if (table.getLastDealerSeat() >= 0 || table.getLastBigBlindSeat() >= 0) {
                 engine.restoreHandBoundary(0, table.getLastDealerSeat(), table.getLastBigBlindSeat());
             }
+            engine.state().setActionVersion(table.getActionVersion());
             if (table.getPendingSettlement() != null) {
                 flushPendingSettlement(table, engine);
             } else if (table.getStatus() == TableStatus.WAITING
@@ -1545,6 +1553,7 @@ public class TableService {
             log.warn("Voided interrupted hand on table {} and restored {} player stack(s) after restart",
                     table.getId(), table.getPlayers().size());
         }
+        table.setActionVersion(table.getActionVersion() + 1);
         table.setActiveHandStartStacks(null);
         table.setStatus(TableStatus.WAITING);
         tableRepository.save(table);
@@ -1636,6 +1645,10 @@ public class TableService {
     private PokerTable saveAndCache(PokerTable table) {
         String selfToken = instanceProperties.getProcessToken();
         verifyActiveOwnershipFence(table);
+        TexasHoldemEngine live = engines.get(table.getId());
+        if (live != null) {
+            table.setActionVersion(Math.max(table.getActionVersion(), live.state().getActionVersion()));
+        }
         table.setOwnerLeaseUntil(Instant.now().plusSeconds(instanceProperties.getOwnerLeaseSeconds()));
         PokerTable saved = tableRepository.save(table);
         if (saved == null) {

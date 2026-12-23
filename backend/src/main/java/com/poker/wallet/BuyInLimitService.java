@@ -12,20 +12,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class BuyInLimitService {
 
+    public record BuyInReservation(String dailyId, String monthlyId, long amount) {
+    }
+
     private final BuyInLimitProperties properties;
     private final MongoTemplate mongoTemplate;
     private final Clock clock;
-    private final Map<String, Long> inMemoryUsage = new ConcurrentHashMap<>();
-    private final Map<String, Object> inMemoryLocks = new ConcurrentHashMap<>();
 
     @Autowired
     public BuyInLimitService(
@@ -45,96 +45,101 @@ public class BuyInLimitService {
         return ZoneId.of(properties.getTimeZone());
     }
 
-    public void reserveBuyIn(String playerId, long amount) {
+    public BuyInReservation reserveBuyIn(String playerId, long amount) {
         if (playerId == null || playerId.isBlank() || amount <= 0) {
-            return;
+            return null;
+        }
+        if (mongoTemplate == null) {
+            throw limitUnavailable("Buy-in limit verification is unavailable.");
         }
         ZoneId zone = zoneId();
-        String dailyKey = LocalDate.now(clock.withZone(zone)).toString();
-        String monthlyKey = YearMonth.now(clock.withZone(zone)).toString();
+        Instant now = clock.instant();
+        String dailyKey = LocalDate.ofInstant(now, zone).toString();
+        String monthlyKey = YearMonth.from(now.atZone(zone)).toString();
         String dailyId = playerId + ":DAILY:" + dailyKey;
         String monthlyId = playerId + ":MONTHLY:" + monthlyKey;
 
-        if (mongoTemplate != null) {
-            reserveMongo(dailyId, playerId, "DAILY", dailyKey, amount, properties.getDailyLimit());
-            try {
-                reserveMongo(monthlyId, playerId, "MONTHLY", monthlyKey, amount, properties.getMonthlyLimit());
-            } catch (RuntimeException ex) {
-                releaseMongo(dailyId, amount);
-                throw ex;
-            }
+        reserveMongo(dailyId, playerId, "DAILY", dailyKey, amount, properties.getDailyLimit());
+        try {
+            reserveMongo(monthlyId, playerId, "MONTHLY", monthlyKey, amount, properties.getMonthlyLimit());
+        } catch (RuntimeException ex) {
+            safeReleaseMongo(dailyId, amount);
+            throw ex;
+        }
+        return new BuyInReservation(dailyId, monthlyId, amount);
+    }
+
+    public void releaseBuyIn(BuyInReservation reservation) {
+        if (reservation == null || mongoTemplate == null || reservation.amount() <= 0) {
             return;
         }
-
-        Object lock = inMemoryLocks.computeIfAbsent(playerId, k -> new Object());
-        synchronized (lock) {
-            long dailyUsed = inMemoryUsage.getOrDefault(dailyId, 0L);
-            if (dailyUsed + amount > properties.getDailyLimit()) {
-                throw limitExceeded("Daily buy-in limit exceeded (" + properties.getTimeZone() + ").");
-            }
-            long monthlyUsed = inMemoryUsage.getOrDefault(monthlyId, 0L);
-            if (monthlyUsed + amount > properties.getMonthlyLimit()) {
-                throw limitExceeded("Monthly buy-in limit exceeded (" + properties.getTimeZone() + ").");
-            }
-            inMemoryUsage.put(dailyId, dailyUsed + amount);
-            inMemoryUsage.put(monthlyId, monthlyUsed + amount);
-        }
+        safeReleaseMongo(reservation.dailyId(), reservation.amount());
+        safeReleaseMongo(reservation.monthlyId(), reservation.amount());
     }
 
     public void releaseBuyIn(String playerId, long amount) {
-        if (playerId == null || playerId.isBlank() || amount <= 0) {
+        releaseBuyIn(playerId, amount, clock.instant());
+    }
+
+    public void releaseBuyIn(String playerId, long amount, Instant reservedAt) {
+        if (playerId == null || playerId.isBlank() || amount <= 0 || mongoTemplate == null) {
             return;
         }
+        Instant effective = reservedAt == null ? clock.instant() : reservedAt;
         ZoneId zone = zoneId();
-        String dailyId = playerId + ":DAILY:" + LocalDate.now(clock.withZone(zone));
-        String monthlyId = playerId + ":MONTHLY:" + YearMonth.now(clock.withZone(zone));
-
-        if (mongoTemplate != null) {
-            releaseMongo(dailyId, amount);
-            releaseMongo(monthlyId, amount);
-            return;
-        }
-
-        Object lock = inMemoryLocks.computeIfAbsent(playerId, k -> new Object());
-        synchronized (lock) {
-            inMemoryUsage.computeIfPresent(dailyId, (k, v) -> Math.max(0L, v - amount));
-            inMemoryUsage.computeIfPresent(monthlyId, (k, v) -> Math.max(0L, v - amount));
-        }
+        String dailyId = playerId + ":DAILY:" + LocalDate.ofInstant(effective, zone);
+        String monthlyId = playerId + ":MONTHLY:" + YearMonth.from(effective.atZone(zone));
+        safeReleaseMongo(dailyId, amount);
+        safeReleaseMongo(monthlyId, amount);
     }
 
     private void reserveMongo(String docId, String playerId, String type, String key, long amount, long limit) {
         if (amount > limit) {
             throw limitExceeded(type + " buy-in limit exceeded (" + properties.getTimeZone() + ").");
         }
-        mongoTemplate.upsert(
-                Query.query(Criteria.where("_id").is(docId)),
-                new Update()
-                        .setOnInsert("playerId", playerId)
-                        .setOnInsert("periodType", type)
-                        .setOnInsert("periodKey", key)
-                        .setOnInsert("usedAmount", 0L),
-                BuyInLimitUsage.class
-        );
-        BuyInLimitUsage updated = mongoTemplate.findAndModify(
-                Query.query(Criteria.where("_id").is(docId).and("usedAmount").lte(limit - amount)),
-                new Update().inc("usedAmount", amount),
-                FindAndModifyOptions.options().returnNew(true),
-                BuyInLimitUsage.class
-        );
+        final BuyInLimitUsage updated;
+        try {
+            mongoTemplate.upsert(
+                    Query.query(Criteria.where("_id").is(docId)),
+                    new Update()
+                            .setOnInsert("playerId", playerId)
+                            .setOnInsert("periodType", type)
+                            .setOnInsert("periodKey", key)
+                            .setOnInsert("usedAmount", 0L),
+                    BuyInLimitUsage.class
+            );
+            updated = mongoTemplate.findAndModify(
+                    Query.query(Criteria.where("_id").is(docId).and("usedAmount").lte(limit - amount)),
+                    new Update().inc("usedAmount", amount),
+                    FindAndModifyOptions.options().returnNew(true),
+                    BuyInLimitUsage.class
+            );
+        } catch (ApiException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw limitUnavailable("Unable to verify buy-in limits.");
+        }
         if (updated == null) {
             throw limitExceeded(type + " buy-in limit exceeded (" + properties.getTimeZone() + ").");
         }
     }
 
-    private void releaseMongo(String docId, long amount) {
-        mongoTemplate.findAndModify(
-                Query.query(Criteria.where("_id").is(docId).and("usedAmount").gte(amount)),
-                new Update().inc("usedAmount", -amount),
-                BuyInLimitUsage.class
-        );
+    private void safeReleaseMongo(String docId, long amount) {
+        try {
+            mongoTemplate.findAndModify(
+                    Query.query(Criteria.where("_id").is(docId).and("usedAmount").gte(amount)),
+                    new Update().inc("usedAmount", -amount),
+                    BuyInLimitUsage.class
+            );
+        } catch (RuntimeException ignored) {
+        }
     }
 
     private static ApiException limitExceeded(String message) {
         return new ApiException(HttpStatus.FORBIDDEN, "BUY_IN_LIMIT_EXCEEDED", message);
+    }
+
+    private static ApiException limitUnavailable(String message) {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "BUY_IN_LIMIT_UNAVAILABLE", message);
     }
 }

@@ -1,15 +1,18 @@
 package com.poker.controller;
 
+import com.poker.config.GeoProperties;
 import com.poker.dto.AuthResponse;
 import com.poker.dto.LoginRequest;
 import com.poker.dto.RegisterRequest;
 import com.poker.dto.UserResponse;
 import com.poker.dto.GameLaunchRequest;
+import com.poker.exception.ApiException;
 import com.poker.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -28,9 +31,16 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService authService;
+    private final GeoProperties geoProperties;
 
     public AuthController(AuthService authService) {
+        this(authService, null);
+    }
+
+    @Autowired
+    public AuthController(AuthService authService, @Autowired(required = false) GeoProperties geoProperties) {
         this.authService = authService;
+        this.geoProperties = geoProperties;
     }
 
     @PostMapping("/register")
@@ -56,6 +66,10 @@ public class AuthController {
     @PostMapping("/launch")
     @Operation(summary = "Bootstrap an operator-launched game session")
     public AuthResponse launch(@Valid @RequestBody GameLaunchRequest request) {
+        if (geoProperties == null || !geoProperties.isRealMoneyEnabled()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "REAL_MONEY_DISABLED",
+                    "Real-money play is currently disabled.");
+        }
         return authService.launch(request);
     }
 

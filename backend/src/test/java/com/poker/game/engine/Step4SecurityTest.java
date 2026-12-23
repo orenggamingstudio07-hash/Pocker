@@ -5,8 +5,10 @@ import com.poker.config.BuyInLimitProperties;
 import com.poker.config.GeoProperties;
 import com.poker.config.TableProperties;
 import com.poker.config.WalletProperties;
+import com.poker.controller.AuthController;
 import com.poker.dto.CreateTableRequest;
 import com.poker.dto.GameActionRequest;
+import com.poker.dto.GameLaunchRequest;
 import com.poker.dto.JoinTableRequest;
 import com.poker.entity.PokerTable;
 import com.poker.entity.PokerTablePlayer;
@@ -24,7 +26,9 @@ import com.poker.operations.OperatorTransferService;
 import com.poker.repository.PokerTableRepository;
 import com.poker.repository.UserRepository;
 import com.poker.security.GeoComplianceService;
+import com.poker.service.AuthService;
 import com.poker.service.TableService;
+import com.poker.tournament.service.TournamentGameplayService;
 import com.poker.wallet.BuyInLimitService;
 import com.poker.wallet.StakeEscrow;
 import com.poker.wallet.StakeEscrowRepository;
@@ -34,15 +38,26 @@ import com.poker.wallet.WalletAccountRepository;
 import com.poker.wallet.WalletService;
 import com.poker.wallet.WalletTransaction;
 import com.poker.wallet.WalletTransactionRepository;
+import com.poker.websocket.GameSocketConnections;
+import com.poker.websocket.JwtStompChannelInterceptor;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.MessagingException;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 
 import java.math.BigDecimal;
-import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +124,7 @@ class Step4SecurityTest {
     void geoBlocking_blocksIndiaAndUntrustedHeaders_allowsCashOut() {
         GeoProperties props = new GeoProperties();
         props.setEnabled(true);
+        props.setRealMoneyEnabled(true);
         props.setBlockedCountries(Set.of("IN"));
         props.setTrustedProxies(Set.of("10.0.0.5"));
         props.setBlockUnknownOnRealMoney(true);
@@ -155,47 +171,119 @@ class Step4SecurityTest {
     }
 
     @Test
-    void buyInLimits_dailyAndMonthly_safeUnderConcurrency_inUtc() throws Exception {
+    void realMoneyPlayDisabledByDefault_blocksLaunchAndOperatorJoinsAllowsCashOutAndGuest() {
+        GeoProperties props = new GeoProperties();
+        assertEquals(false, props.isRealMoneyEnabled());
+
+        AuthController controller = new AuthController(mock(AuthService.class), props);
+        GameLaunchRequest launchReq = new GameLaunchRequest("tok", "PARTNER", "1001", "holdem", "Alice", null, null, null, null, null);
+        assertEquals("REAL_MONEY_DISABLED",
+                assertThrows(ApiException.class, () -> controller.launch(launchReq)).getCode());
+
+        OperatorSessionRepository sessionRepo = mock(OperatorSessionRepository.class);
+        UUID opId = UUID.randomUUID();
+        when(sessionRepo.findByPlayerId(opId.toString()))
+                .thenReturn(Optional.of(new OperatorSession(opId.toString(), "tok", "PARTNER", "1001", "INR")));
+        props.setTrustedProxies(Set.of("10.0.0.5"));
+        GeoComplianceService geo = new GeoComplianceService(props, sessionRepo);
+
+        try {
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(opId.toString(), "n/a", List.of()));
+            MockHttpServletRequest joinReq = new MockHttpServletRequest("POST", "/api/tables/123/join");
+            joinReq.setRemoteAddr("10.0.0.5");
+            joinReq.addHeader("CF-IPCountry", "US");
+            assertEquals("REAL_MONEY_DISABLED",
+                    assertThrows(ApiException.class, () -> geo.checkRequest(joinReq)).getCode());
+
+            // Cash-out remains allowed
+            MockHttpServletRequest leaveReq = new MockHttpServletRequest("POST", "/api/tables/123/leave");
+            leaveReq.setRemoteAddr("10.0.0.5");
+            leaveReq.addHeader("CF-IPCountry", "US");
+            geo.checkRequest(leaveReq);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void webSocketLocationChangeToIndia_blocksSubsequentStompFrames() {
+        GeoProperties props = new GeoProperties();
+        props.setEnabled(true);
+        props.setRealMoneyEnabled(true);
+        props.setBlockedCountries(Set.of("IN"));
+        props.setTrustedProxies(Set.of("10.0.0.5"));
+
+        OperatorSessionRepository sessionRepo = mock(OperatorSessionRepository.class);
+        UUID playerId = UUID.randomUUID();
+        when(sessionRepo.findByPlayerId(playerId.toString()))
+                .thenReturn(Optional.of(new OperatorSession(playerId.toString(), "tok", "PARTNER", "1001", "INR")));
+        GeoComplianceService geo = new GeoComplianceService(props, sessionRepo);
+
+        Jwt jwt = Jwt.withTokenValue("jwt-tok")
+                .header("alg", "none")
+                .subject(playerId.toString())
+                .expiresAt(Instant.now().plusSeconds(300))
+                .build();
+        JwtDecoder decoder = mock(JwtDecoder.class);
+        when(decoder.decode("jwt-tok")).thenReturn(jwt);
+
+        JwtStompChannelInterceptor stomp = new JwtStompChannelInterceptor(
+                decoder, mock(TableService.class), mock(TournamentGameplayService.class),
+                new GameSocketConnections(), geo);
+
+        try {
+            // 1. Player connects from US -> allowed
+            SecurityContextHolder.getContext().setAuthentication(
+                    new UsernamePasswordAuthenticationToken(playerId.toString(), "n/a", List.of()));
+            MockHttpServletRequest wsConnect = new MockHttpServletRequest("GET", "/ws");
+            wsConnect.setRemoteAddr("10.0.0.5");
+            wsConnect.addHeader("CF-IPCountry", "US");
+            geo.checkRequest(wsConnect);
+
+            StompHeaderAccessor connectHeaders = StompHeaderAccessor.create(StompCommand.CONNECT);
+            connectHeaders.setSessionId("ws-1");
+            connectHeaders.addNativeHeader("Authorization", "Bearer jwt-tok");
+            connectHeaders.setLeaveMutable(true);
+            Message<byte[]> connectMsg = MessageBuilder.createMessage(new byte[0], connectHeaders.getMessageHeaders());
+            stomp.preSend(connectMsg, mock(MessageChannel.class));
+
+            // 2. Location changes to IN -> REST blocked AND existing WS session STOMP SEND is rejected
+            MockHttpServletRequest movedToIndia = new MockHttpServletRequest("GET", "/api/tables/123/state");
+            movedToIndia.setRemoteAddr("10.0.0.5");
+            movedToIndia.addHeader("CF-IPCountry", "IN");
+            assertEquals("GEO_BLOCKED",
+                    assertThrows(ApiException.class, () -> geo.checkRequest(movedToIndia)).getCode());
+
+            StompHeaderAccessor sendHeaders = StompHeaderAccessor.create(StompCommand.SEND);
+            sendHeaders.setSessionId("ws-1");
+            sendHeaders.setDestination("/app/game/123/action");
+            sendHeaders.setUser(connectHeaders.getUser());
+            Message<byte[]> sendMsg = MessageBuilder.createMessage(new byte[0], sendHeaders.getMessageHeaders());
+            assertThrows(MessagingException.class, () -> stomp.preSend(sendMsg, mock(MessageChannel.class)));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void buyInLimits_rejectsWhenDatabaseUnavailableOrFailing() {
         BuyInLimitProperties props = new BuyInLimitProperties();
         props.setDailyLimit(2000);
         props.setMonthlyLimit(5000);
         props.setTimeZone("UTC");
-        BuyInLimitService limits = new BuyInLimitService(props, null);
-        assertEquals(ZoneOffset.UTC.normalized(), limits.zoneId().normalized());
 
-        String playerId = UUID.randomUUID().toString();
-        int threads = 8;
-        CountDownLatch start = new CountDownLatch(1);
-        AtomicInteger succeeded = new AtomicInteger();
-        AtomicInteger rejected = new AtomicInteger();
-        try (var pool = Executors.newFixedThreadPool(threads)) {
-            var futures = new ArrayList<java.util.concurrent.Future<?>>();
-            for (int i = 0; i < threads; i++) {
-                futures.add(pool.submit(() -> {
-                    start.await();
-                    try {
-                        limits.reserveBuyIn(playerId, 1000);
-                        succeeded.incrementAndGet();
-                    } catch (ApiException ex) {
-                        assertEquals("BUY_IN_LIMIT_EXCEEDED", ex.getCode());
-                        rejected.incrementAndGet();
-                    }
-                    return null;
-                }));
-            }
-            start.countDown();
-            for (var f : futures) {
-                f.get();
-            }
-        }
-        assertEquals(2, succeeded.get());
-        assertEquals(6, rejected.get());
+        // No MongoTemplate -> must reject (no in-memory fallback)
+        BuyInLimitService noDb = new BuyInLimitService(props, null);
+        assertEquals("BUY_IN_LIMIT_UNAVAILABLE",
+                assertThrows(ApiException.class, () -> noDb.reserveBuyIn("p1", 100)).getCode());
 
-        // Releasing 1000 frees space for 1000 more
-        limits.releaseBuyIn(playerId, 1000);
-        limits.reserveBuyIn(playerId, 1000);
-        assertEquals("BUY_IN_LIMIT_EXCEEDED",
-                assertThrows(ApiException.class, () -> limits.reserveBuyIn(playerId, 1)).getCode());
+        // Failing MongoTemplate -> must reject
+        MongoTemplate failingMongo = mock(MongoTemplate.class);
+        when(failingMongo.upsert(any(), any(), any(Class.class))).thenThrow(new RuntimeException("Mongo down"));
+        BuyInLimitService failingLimits = new BuyInLimitService(props, failingMongo);
+        assertEquals("BUY_IN_LIMIT_UNAVAILABLE",
+                assertThrows(ApiException.class, () -> failingLimits.reserveBuyIn("p1", 100)).getCode());
     }
 
     @Test
@@ -226,6 +314,66 @@ class Step4SecurityTest {
         assertTrue(after.actionVersion() > version);
     }
 
+    @Test
+    void actionVersion_persistedAcrossRestartAndRollback_oldVersionNeverValidAgain() {
+        var harness = new Harness();
+        UUID tableId = harness.tableService.createTable(
+                harness.op1.getId(),
+                new CreateTableRequest("ActionVersion Restart", "TEXAS_HOLDEM", 10, 20, 6, 1000, false)).id();
+        harness.tableService.joinTable(tableId, harness.op1.getId(), new JoinTableRequest(0));
+        harness.tableService.joinTable(tableId, harness.op2.getId(), new JoinTableRequest(1));
+        var started = harness.tableService.startTable(tableId, harness.op1.getId());
+        long v1 = started.actionVersion();
+        UUID actor = started.players().stream().filter(p -> p.isTurn()).findFirst().orElseThrow().playerId();
+
+        // Illegal raise amount -> rolls back, version stays v1, old v1-1 still rejected
+        assertThrows(GameActionException.class, () -> harness.tableService.applyAction(
+                tableId, actor, new GameActionRequest("RAISE", 5, null, "bad-raise", v1)));
+        assertEquals(v1, harness.tables.get(tableId).getActionVersion());
+
+        // Valid action advances version to v2
+        var after = harness.tableService.applyAction(
+                tableId, actor, new GameActionRequest("CALL", null, null, "c1", v1));
+        long v2 = after.actionVersion();
+        assertTrue(v2 > v1);
+        assertEquals(v2, harness.tables.get(tableId).getActionVersion());
+
+        // Simulate crash/restart mid-hand: voided hand bumps version above v2 so v1 and v2 are NEVER valid again
+        PokerTable persisted = harness.tables.get(tableId);
+        persisted.setOwnerLeaseUntil(Instant.now().minusSeconds(5));
+        TableService recovered = harness.newServiceInstance();
+        var afterRestart = recovered.getState(tableId, harness.op1.getId());
+        assertTrue(afterRestart.actionVersion() > v2);
+        recovered.startTable(tableId, harness.op1.getId());
+        var hand2 = recovered.getState(tableId, harness.op1.getId());
+        UUID actor2 = hand2.players().stream().filter(p -> p.isTurn()).findFirst().orElseThrow().playerId();
+
+        assertEquals("STALE_ACTION_VERSION", assertThrows(GameActionException.class,
+                () -> recovered.applyAction(tableId, actor2, new GameActionRequest("FOLD", null, null, "old-v1", v1))).getCode());
+        assertEquals("STALE_ACTION_VERSION", assertThrows(GameActionException.class,
+                () -> recovered.applyAction(tableId, actor2, new GameActionRequest("FOLD", null, null, "old-v2", v2))).getCode());
+    }
+
+    @Test
+    void oldSavedOperatorTableWithoutBotsDisabled_stillRejectsBots() {
+        var harness = new Harness();
+        PokerTable legacyTable = new PokerTable(
+                "Legacy Operator Table", "TEXAS_HOLDEM", 10, 20, 6, 1000, harness.op1);
+        legacyTable.setBotsDisabled(false); // simulate pre-Step4 saved document
+        legacyTable.ensureId();
+        harness.tables.put(legacyTable.getId(), legacyTable);
+
+        BotService botService = new BotService(
+                harness.tableService, harness.tableRepo, harness.userRepo, mock(PasswordEncoder.class));
+        botService.fillAndMaybeStart(legacyTable.getId());
+        assertEquals(0, legacyTable.getPlayers().size());
+
+        User botUser = new User(UUID.randomUUID(), "bot_legacy", "bot_legacy@bot.local", "hash");
+        harness.users.put(botUser.getId(), botUser);
+        assertThrows(InvalidGameActionException.class,
+                () -> harness.tableService.joinTable(legacyTable.getId(), botUser.getId(), new JoinTableRequest(0)));
+    }
+
     private static final class Harness {
         final Map<UUID, PokerTable> tables = new ConcurrentHashMap<>();
         final Map<UUID, User> users = new ConcurrentHashMap<>();
@@ -236,6 +384,9 @@ class Step4SecurityTest {
         final Map<String, OperatorTransfer> opTransfers = new ConcurrentHashMap<>();
         final PokerTableRepository tableRepo = mock(PokerTableRepository.class);
         final UserRepository userRepo = mock(UserRepository.class);
+        final WalletService walletService;
+        final StakeEscrowService stakeEscrowService;
+        final OperatorSessionRepository sessionRepo;
         final TableService tableService;
         final User op1 = new User(UUID.randomUUID(), "op_alice", "op_alice@poker.local", "hash");
         final User op2 = new User(UUID.randomUUID(), "op_bob", "op_bob@poker.local", "hash");
@@ -295,7 +446,7 @@ class Step4SecurityTest {
                             .filter(e -> inv.<String>getArgument(0).equals(e.getPlayerId()) && inv.<String>getArgument(1).equals(e.getStatus()))
                             .toList());
 
-            OperatorSessionRepository sessionRepo = mock(OperatorSessionRepository.class);
+            this.sessionRepo = mock(OperatorSessionRepository.class);
             when(sessionRepo.findByPlayerId(anyString())).thenAnswer(inv -> Optional.ofNullable(sessions.get(inv.<String>getArgument(0))));
 
             OperatorTransferRepository transferRepo = mock(OperatorTransferRepository.class);
@@ -321,12 +472,17 @@ class Step4SecurityTest {
             });
 
             OperatorTransferService transferService = new OperatorTransferService(transferRepo, client, sessionRepo);
-            WalletService walletService = new WalletService(accountRepo, txRepo, new WalletProperties(), sessionRepo, client, transferService);
-            StakeEscrowService stakeEscrowService = new StakeEscrowService(escrowRepo, walletService);
-            this.tableService = new TableService(
+            this.walletService = new WalletService(accountRepo, txRepo, new WalletProperties(), sessionRepo, client, transferService);
+            this.stakeEscrowService = new StakeEscrowService(escrowRepo, walletService);
+            this.tableService = newServiceInstance();
+        }
+
+        TableService newServiceInstance() {
+            TableService svc = new TableService(
                     tableRepo, userRepo, new TableProperties(), mock(ApplicationEventPublisher.class),
                     walletService, stakeEscrowService, new HandHistoryService(mock(PlayerHandHistoryRepository.class)));
-            this.tableService.setOperatorSessionsForTest(sessionRepo);
+            svc.setOperatorSessionsForTest(sessionRepo);
+            return svc;
         }
     }
 }
